@@ -791,7 +791,10 @@ function buyAndPlace(type) {
   renderObjects();
   renderHud();
   selectBuilding(res.building.uid);
-  toast('Drag it where you want it');
+  const readyEgg = state.pending.some((e) => eggReady(e));
+  toast(readyEgg && BUILDINGS[type].element
+    ? 'Egg ready. Tap the hatchery to hatch it in here'
+    : 'Drag it where you want it');
   state.tutorial.built = true;
   hooks.save?.();
 }
