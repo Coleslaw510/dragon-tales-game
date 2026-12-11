@@ -5,6 +5,7 @@ import { loadGame, saveGame, wipeSave, tick, newGame, assignHomes } from './stat
 import { initCamera, attachGestures, camera, recalcLimits, centerOn } from './world.js';
 import { art } from './art.js';
 import * as ui from './ui.js';
+import * as battle from './battle.js';
 
 const viewport = document.querySelector('#viewport');
 const worldEl = document.querySelector('#world');
@@ -121,4 +122,4 @@ setTimeout(() => {
 }, 1400);
 
 // expose for debugging from the console
-window.DT = { get state() { return state; }, ui, camera };
+window.DT = { get state() { return state; }, ui, camera, battle, save: saveGame };

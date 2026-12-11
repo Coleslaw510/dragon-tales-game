@@ -26,22 +26,29 @@
 
   <!-- ============ HUD ============ -->
   <header id="hud">
-    <div class="plaque small" id="title-plaque">Dragon Tales</div>
+    <button class="lvl-badge" id="lvl-badge" data-info="level" aria-label="Your level">
+      <span class="lvl-num" id="lvl-num">1</span>
+      <i class="lvl-ring" id="lvl-ring"></i>
+    </button>
     <div class="hud-right">
-      <div class="counter" id="gold-counter">
+      <button class="counter" id="gold-counter" data-info="gold">
         <span class="coin-icon"></span><span id="gold-value">0</span>
-      </div>
-      <div class="counter" id="food-counter">
+      </button>
+      <button class="counter" id="food-counter" data-info="food">
         <span class="food-icon"></span><span id="food-value">0</span>
-      </div>
-      <div class="counter" id="egg-counter">
+      </button>
+      <button class="counter" id="gem-counter" data-info="gems">
+        <span class="gem-icon"></span><span id="gem-value">0</span>
+      </button>
+      <button class="counter" id="egg-counter" data-info="eggs">
         <span class="egg-icon"></span><span id="egg-value">0</span>
-      </div>
+      </button>
       <button class="icon-btn" id="btn-settings" aria-label="Settings">
         <svg viewBox="0 0 24 24"><path d="M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zm8.6 3.6c0 .5 0 1-.1 1.5l2 1.5-2 3.4-2.4-.9c-.8.6-1.6 1.1-2.5 1.4l-.4 2.5h-4l-.4-2.5c-.9-.3-1.7-.8-2.5-1.4l-2.4.9-2-3.4 2-1.5c-.1-.5-.1-1-.1-1.5s0-1 .1-1.5l-2-1.5 2-3.4 2.4.9c.8-.6 1.6-1.1 2.5-1.4L10.2 2h4l.4 2.5c.9.3 1.7.8 2.5 1.4l2.4-.9 2 3.4-2 1.5c.1.5.1 1 .1 1.5z"/></svg>
       </button>
     </div>
   </header>
+  <div id="info-pop" hidden></div>
 
   <button id="btn-collect-all" class="pill-btn" hidden>Collect <span id="collect-all-amount"></span></button>
 
@@ -65,6 +72,11 @@
     <button class="tab" data-tab="codex">
       <svg viewBox="0 0 24 24"><path d="M12 5.2C10 3.7 7.3 3.3 4 3.8v15.4c3.3-.5 6-.1 8 1.4 2-1.5 4.7-1.9 8-1.4V3.8c-3.3-.5-6-.1-8 1.4z"/></svg>
       <span>Codex</span>
+    </button>
+    <button class="tab" data-tab="battle">
+      <svg viewBox="0 0 24 24"><path d="M12 2.6 19.4 6v6.1c0 4.5-3.1 7.9-7.4 9.3-4.3-1.4-7.4-4.8-7.4-9.3V6L12 2.6zm0 4.2-3.1 1.4v3.7c0 2.4 1.3 4.3 3.1 5.2 1.8-.9 3.1-2.8 3.1-5.2V8.2L12 6.8z"/></svg>
+      <span>Battle</span>
+      <i class="tab-dot" id="battle-dot" hidden></i>
     </button>
   </nav>
 
@@ -104,8 +116,9 @@
       <div class="pity-note" id="pity-note"></div>
     </div>
 
+    <div class="cave-status" id="cave-status" hidden></div>
     <div class="nest-eggs" id="breed-eggs"></div>
-    <p class="breed-hint">Eggs wait in the hatchery. Tap one there to choose a habitat.</p>
+    <p class="breed-hint">Eggs go to the hatchery and hatch there. Tap a hatched egg to pick a habitat.</p>
     <button class="btn-primary wide" id="btn-breed" disabled>Breed</button>
   </section>
 
@@ -117,7 +130,31 @@
       <div class="codex-count" id="codex-count">0 / 0</div>
     </div>
     <div class="codex-filter" id="codex-filter"></div>
+    <div class="codex-filter sub" id="codex-filter2"></div>
+    <div class="codex-filter sub tight" id="codex-filter3"></div>
     <div class="codex-grid" id="codex-grid"></div>
+  </section>
+
+  <!-- ============ BATTLE SCREEN ============ -->
+  <section id="screen-battle" class="screen" hidden>
+    <div class="screen-head">
+      <button class="back-btn" data-close="battle">‹</button>
+      <div class="plaque small">Training Grounds</div>
+      <div class="spacer"></div>
+      <div class="codex-count" id="battle-record">0W · 0L</div>
+    </div>
+    <div id="battle-setup">
+      <p class="battle-hint" id="battle-hint"></p>
+      <div class="battle-pick" id="battle-pick"></div>
+      <button class="btn-primary wide" id="btn-fight" disabled>Fight</button>
+    </div>
+    <div id="battle-field" hidden>
+      <div class="battle-row foes" id="battle-foes"></div>
+      <div class="battle-log" id="battle-log"></div>
+      <div class="battle-row mine" id="battle-team"></div>
+      <div class="battle-moves" id="battle-moves"></div>
+      <button class="btn-small danger" id="btn-flee" style="width:100%">Flee</button>
+    </div>
   </section>
 
   <!-- ============ GENERIC SHEET ============ -->

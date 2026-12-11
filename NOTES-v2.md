@@ -111,3 +111,52 @@ rarity]] in sheet order, keyed alphabetically (`pairKey` sorts), and buildSpecie
 rarities from it. Two pairs have no Rare (fire+star = Comet/Firework, plant+light = Bloom/Sunflower,
 both Epic + Legendary), so LEGENDARY_PAIRS is gone. Species ids are unchanged (`fire-water-r` /
 `fire-water-e`), so saves still resolve. Rarity spread: 42 Rare, 36 Epic, 12 Legendary.
+
+## v3.0 — levels, gates, gems, real timers, battles
+
+**Player level.** `state.player = { level, xp }`; `playerXpNeed(level) = 60 + (level-1)*40`, cap 40.
+`addPlayerXp(state, n)` returns levels gained. XP sources (`PLAYER.xp` in data.js): collect 1 per 25
+gold, hatch 25, breed 15, harvest 10, clear tree 20, feed 5, battle 40. Every source calls addPlayerXp
+inside state.js so the UI never has to remember.
+
+**Gates.** `SPECIES_UNLOCK` (Common 1, Rare 3, Epic 6, Legendary 10) is stamped onto every species as
+`unlock`. Habitats: fire/water/plant 1, earth 2, air 3, lightning 4, ice 5, light 7, metal 9, star 12.
+Cave 2, farm 1. Crops: sunberry 1, honeydew 3, emberfruit 5, moonmelon 7, starberry 10 (new crops).
+Enforced in `buyEgg`, `addBuilding`, `plantCrop` (`{ error, locked }`); the UI shows a `Level N` chip
+and a "Unlocks at keeper level N" line instead of a price.
+
+**Timers.** `BREED_SECONDS` and `HATCH_SECONDS` are keyed by the *result's* rarity — 60/180/600/1800
+to breed, 45/120/300/900 to hatch. Crops are 60s to 30min. All timers are absolute `readyAt`
+timestamps, so they run while the app is closed.
+
+**Breeding → egg → hatchery.** `startBreed` now writes `cave.breed = {a,b,species,rarity,startedAt,
+readyAt}` instead of pushing an egg. When it finishes, `tick()` calls `collectFinishedBreeds` and the
+egg slides into `state.pending` (the hatchery, 4 slots) with its own hatch timer; tapping the cave
+collects it by hand too. `hatch()` is unchanged apart from the XP award. `CONFIG.breedSeconds` and
+`CONFIG.eggSeconds` are gone.
+
+**Gems.** `state.gems`, 25,000 on a new game for testing. `gemCost(sec) = max(1, ceil(sec/60))`.
+`speedUp(state, 'egg'|'breed'|'crop', uid)` sets `readyAt = now` and charges gems. One delegated
+capture-phase click handler in ui.js `bindMisc` serves every `[data-speed]` pill in the game.
+
+**Info popovers.** Every HUD counter is a `<button data-info="...">`; `infoFor(kind)` builds the copy
+and `#info-pop` renders it. The level badge shows a conic-gradient XP ring (`--p` percent).
+
+**Codex filters.** Row 1 elements, row 2 rarity, row 3 ownership (Everything / Found / Missing /
+Unlocked). Filters are independent and AND together; locked species get a `Lv N` chip.
+
+**Battles** (`js/battle.js`, pure logic). Unlocks at keeper level 2; dragons must be level 5+; teams of
+up to 3. HP = 60 + 12*level + rarity bonus (0/12/26/44). Moves: Tackle (8, neutral), one element move
+per element (13–16), Guard (+18% HP, **one use per dragon** — without the cap two healers stalled a
+fight forever, which the smoke test caught). Damage = (power + 2.2*level) * effectiveness * 0.9–1.1,
+wild dragons swing at 0.78. `STRONG_AGAINST` gives 1.5x / 0.75x. Foes are drawn from species you could
+have unlocked, at team-average-1 ±1, 2–3 of them. Player acts, then the foe's best move. Rewards:
+gold 120+18*foeLevel, gems 8+foeLevel/2, xp 40+4*foeLevel (split across the team for dragons, full for
+the keeper). `settleBattle` is idempotent via `battle.rewarded`.
+
+**Tests.** `tools/battle-smoke.mjs` (node, 20 random fights, checks a 50% win rate and idempotent
+settle), `tools/test-v3.py` (Playwright: popovers, gates at levels 1 and 6, codex filters, breed →
+gem-skip → egg → hatch, crop table, a full battle, reload persistence). All v2 suites still pass.
+
+**Open items.** Battle needs a difficulty slider or foe tiers; no type-resistances shown before you
+commit a move (only "strong/weak" hints); codex cards could open a detail sheet.

@@ -5,6 +5,43 @@ Runs as a web app on an iPhone now; wraps into an IPA later.
 
 Play: https://coleslaw510.github.io/dragon-tales-game/
 
+## Keeper levels and unlocks (v3.0)
+
+Doing things earns keeper XP: collecting gold, hatching eggs, breeding, harvesting, clearing trees,
+feeding and winning battles. Your level opens up the island.
+
+| Level | What opens |
+| --- | --- |
+| 1 | Fire, water and plant habitats, the farm, sunberries |
+| 2 | Breeding cave, earth habitat, battles |
+| 3 | Air habitat, honeydew |
+| 4 | Lightning habitat |
+| 5 | Ice habitat, emberfruit |
+| 6 | Epic dragons |
+| 7 | Light habitat, moonmelon |
+| 9 | Metal habitat |
+| 10 | Legendary dragons, starberries |
+| 12 | Star habitat |
+
+Common dragons are available from level 1, Rare from 3, Epic from 6, Legendary from 10.
+
+## Timers, eggs and gems
+
+Breeding takes 1 minute for a Common egg up to 30 minutes for a Legendary one, and the egg that comes
+out goes into the hatchery and hatches on its own clock (45 seconds to 15 minutes). Crops run from one
+minute to half an hour. Everything keeps counting while the app is closed.
+
+Gems buy time: one gem per remaining minute on any egg, breeding pair or crop. This build starts you
+with 25,000 gems so timers never block testing. Tap any counter in the top bar to see what it does.
+
+## Battles
+
+The Training Grounds unlock at keeper level 2. Pick up to three dragons that have reached level 5 and
+fight a wild group of two or three. Each dragon has HP, a Tackle, one move per element it carries, and
+Guard (heals 18%, once per fight). Elements are strong against a small set of others (fire beats plant
+and ice, water beats fire and earth, and so on), which shows on the move buttons as strong or weak.
+Winning pays gold, gems and XP.
+
 ## v2.3 — iOS cannot page-zoom the game
 
 iOS ignores `user-scalable=no`, so a two-finger pinch could zoom the whole page instead of the

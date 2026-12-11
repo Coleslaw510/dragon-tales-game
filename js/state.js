@@ -3,7 +3,10 @@
 import {
   SPECIES, BUILDINGS, CROPS, CONFIG, GRID, STARTERS, BUILD_BOUNDS, ISLANDS,
   ISLAND_W, TREE, RARITY, boundsFor,
+  PLAYER, BREED_SECONDS, HATCH_SECONDS, gemCost,
 } from './data.js';
+
+export const HATCHERY_SLOTS = 4;
 
 const SAVE_KEY = 'dragontales.save.v5';
 const ART_VERSION = 3;
@@ -73,6 +76,9 @@ export function newGame() {
     v: 5,
     gold: CONFIG.startGold,
     food: 0,
+    gems: PLAYER.startGems,
+    player: { level: 1, xp: 0 },
+    battles: { wins: 0, losses: 0 },
     buildings: [nest],
     trees,
     dragons: [],
@@ -97,7 +103,16 @@ export function loadGame() {
       const n = Number(String(o.uid).replace('o', ''));
       if (Number.isFinite(n) && n >= uidCounter) uidCounter = n + 1;
     }
-    const merged = { ...newGame(), ...s, tutorial: { ...newGame().tutorial, ...(s.tutorial || {}) } };
+    const base = newGame();
+    const merged = { ...base, ...s, tutorial: { ...base.tutorial, ...(s.tutorial || {}) } };
+    // v3 added player levels and gems. Older saves get the testing pile too.
+    if (!merged.player || typeof merged.player.level !== 'number') merged.player = { level: 1, xp: 0 };
+    if (typeof merged.gems !== 'number') merged.gems = PLAYER.startGems;
+    if (!merged.battles) merged.battles = { wins: 0, losses: 0 };
+    if (!Array.isArray(merged.pending)) merged.pending = [];
+    for (const b of merged.buildings) {
+      if (BUILDINGS[b.type]?.breed && b.breed === undefined) b.breed = null;
+    }
     if (!Array.isArray(merged.trees)) merged.trees = newGame().trees;
     for (const d of merged.dragons) {
       d.level = d.level || 1;
@@ -151,6 +166,33 @@ export function wipeSave() {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ }
 }
 
+// ------------------------------------------------------------------ player level
+export const playerXpNeed = (level) => PLAYER.xpNeed(level);
+export const playerLevel = (state) => state.player?.level || 1;
+export const playerProgress = (state) => {
+  const level = playerLevel(state);
+  const need = playerXpNeed(level);
+  return { level, xp: state.player?.xp || 0, need, maxed: level >= PLAYER.maxLevel };
+};
+
+export const meetsLevel = (state, level) => playerLevel(state) >= (level || 1);
+export const gateText = (level) => `Reach level ${level}`;
+
+// Returns how many levels were gained so the UI can celebrate.
+export function addPlayerXp(state, amount) {
+  if (!state.player) state.player = { level: 1, xp: 0 };
+  if (!amount || amount < 0) return 0;
+  state.player.xp += amount;
+  let gained = 0;
+  while (state.player.level < PLAYER.maxLevel && state.player.xp >= playerXpNeed(state.player.level)) {
+    state.player.xp -= playerXpNeed(state.player.level);
+    state.player.level += 1;
+    gained += 1;
+  }
+  if (state.player.level >= PLAYER.maxLevel) state.player.xp = 0;
+  return gained;
+}
+
 // ------------------------------------------------------------------ dragons
 export const levelRate = (d) => 1 + CONFIG.levelRateStep * ((d.level || 1) - 1);
 
@@ -175,6 +217,7 @@ export function xpNeed(level) {
 
 // Dragons earn only while housed, and their gold pools in the habitat.
 export function tick(state, now = Date.now()) {
+  collectFinishedBreeds(state, now);
   const seconds = Math.min((now - (state.lastTick || now)) / 1000, 8 * 3600);
   state.lastTick = now;
   for (const b of state.buildings) {
@@ -193,6 +236,7 @@ export function collectHabitat(state, uid) {
   if (amount <= 0) return 0;
   b.gold -= amount;
   state.gold += amount;
+  addPlayerXp(state, Math.max(1, Math.round(amount / PLAYER.xp.perGold)));
   return amount;
 }
 
@@ -229,7 +273,8 @@ export function feedDragon(state, uid) {
     leveled += 1;
   }
   if (d.level >= CONFIG.maxLevel) d.xp = 0;
-  return { dragon: d, leveled };
+  const playerLevels = addPlayerXp(state, PLAYER.xp.feed);
+  return { dragon: d, leveled, playerLevels };
 }
 
 // ------------------------------------------------------------------ farms
@@ -238,6 +283,7 @@ export function plantCrop(state, farmUid, cropId) {
   const crop = CROPS[cropId];
   if (!b || !BUILDINGS[b.type]?.farm) return { error: 'No farm here' };
   if (!crop) return { error: 'Unknown crop' };
+  if (!meetsLevel(state, crop.unlock)) return { error: gateText(crop.unlock), locked: crop.unlock };
   if (b.crop) return { error: 'Something is already growing' };
   if (state.gold < crop.cost) return { error: 'Not enough gold' };
   state.gold -= crop.cost;
@@ -256,7 +302,8 @@ export function harvest(state, farmUid) {
   const crop = CROPS[b.crop.id];
   state.food += crop.food;
   b.crop = null;
-  return { food: crop.food, crop };
+  const playerLevels = addPlayerXp(state, PLAYER.xp.harvest);
+  return { food: crop.food, crop, playerLevels };
 }
 
 // ------------------------------------------------------------------ trees
@@ -267,7 +314,8 @@ export function clearTree(state, treeUid) {
   state.gold -= TREE.cost;
   const [tree] = state.trees.splice(i, 1);
   state.cleared = (state.cleared || 0) + 1;
-  return { tree };
+  const playerLevels = addPlayerXp(state, PLAYER.xp.clear);
+  return { tree, playerLevels };
 }
 
 function treeBlocking(state, x, y, r) {
@@ -315,12 +363,14 @@ export function addBuilding(state, type, x, y) {
   const def = BUILDINGS[type];
   if (!def) return null;
   const p = snap(x, y);
+  if (!meetsLevel(state, def.unlock)) return { error: gateText(def.unlock), locked: def.unlock };
   const problem = placementProblem(state, type, p.x, p.y);
   if (problem) return { error: problem };
   if (state.gold < def.cost) return { error: 'Not enough gold' };
   state.gold -= def.cost;
   const b = { uid: nextUid(), type, x: p.x, y: p.y };
   if (def.farm) b.crop = null;
+  if (def.breed) b.breed = null;
   if (def.element) b.gold = 0;
   state.buildings.push(b);
   assignHomes(state);
@@ -441,10 +491,22 @@ export function breedUnion(aId, bId) {
   return [...new Set([...elementsOf(aId), ...elementsOf(bId)])];
 }
 
+export const breedRarity = (species) => SPECIES[species]?.rarity || 'Common';
+
+export function breedingCave(state) {
+  return state.buildings.find((b) => BUILDINGS[b.type]?.breed) || null;
+}
+
+export const breedDone = (cave, now = Date.now()) => !!cave?.breed && now >= cave.breed.readyAt;
+export const breedSecondsLeft = (cave, now = Date.now()) => (cave?.breed
+  ? Math.max(0, Math.ceil((cave.breed.readyAt - now) / 1000)) : 0);
+
 export function startBreed(state, aId, bId) {
+  const cave = breedingCave(state);
+  if (!cave) return { error: 'Build a Breeding Cave first' };
+  if (cave.breed) return { error: 'The cave is already busy' };
   const preview = breedPreview(aId, bId);
   if (!preview.length) return { error: 'No dragon combines those elements yet' };
-  if (state.pending.length >= 3) return { error: 'The hatchery is full' };
 
   let roll = Math.random();
   let chosen = preview[preview.length - 1].species;
@@ -459,12 +521,76 @@ export function startBreed(state, aId, bId) {
   }
   state.pity = state.codex[chosen] ? state.pity + 1 : 0;
 
+  const rarity = breedRarity(chosen);
+  cave.breed = {
+    a: aId, b: bId, species: chosen, rarity,
+    startedAt: Date.now(), readyAt: Date.now() + (BREED_SECONDS[rarity] ?? 60) * 1000,
+  };
+  const playerLevels = addPlayerXp(state, PLAYER.xp.breed);
+  return { breed: cave.breed, playerLevels };
+}
+
+// The egg lands in the hatchery queue and then spends its own time hatching.
+export function collectBreeding(state, caveUid = null) {
+  const cave = caveUid
+    ? state.buildings.find((b) => b.uid === caveUid)
+    : breedingCave(state);
+  if (!cave || !cave.breed) return { error: 'Nothing breeding' };
+  if (!breedDone(cave)) return { error: 'Not ready yet' };
+  if (state.pending.length >= HATCHERY_SLOTS) return { error: 'The hatchery is full' };
+  const { species, a, b, rarity } = cave.breed;
+  cave.breed = null;
   const egg = {
-    uid: nextUid(), species: chosen, readyAt: Date.now() + CONFIG.breedSeconds * 1000,
-    parents: [aId, bId],
+    uid: nextUid(), species, parents: [a, b], rarity, bred: true,
+    readyAt: Date.now() + (HATCH_SECONDS[rarity] ?? 45) * 1000,
   };
   state.pending.push(egg);
   return { egg };
+}
+
+// Called every tick so a finished egg slides into the hatchery on its own.
+export function collectFinishedBreeds(state, now = Date.now()) {
+  const cave = breedingCave(state);
+  if (!cave || !breedDone(cave, now)) return null;
+  if (state.pending.length >= HATCHERY_SLOTS) return null;
+  const r = collectBreeding(state, cave.uid);
+  return r.egg || null;
+}
+
+export function hatchSecondsFor(species) {
+  return HATCH_SECONDS[breedRarity(species)] ?? 45;
+}
+
+// ------------------------------------------------------------------ gems
+// One gem per remaining minute, minimum one. Covers eggs, breeding and crops.
+export function speedUp(state, kind, uid) {
+  const now = Date.now();
+  let seconds = 0;
+  let apply = null;
+  if (kind === 'egg') {
+    const egg = state.pending.find((e) => e.uid === uid);
+    if (!egg) return { error: 'No such egg' };
+    seconds = eggSecondsLeft(egg, now);
+    apply = () => { egg.readyAt = now; };
+  } else if (kind === 'breed') {
+    const cave = state.buildings.find((b) => b.uid === uid);
+    if (!cave?.breed) return { error: 'Nothing breeding' };
+    seconds = breedSecondsLeft(cave, now);
+    apply = () => { cave.breed.readyAt = now; };
+  } else if (kind === 'crop') {
+    const farm = state.buildings.find((b) => b.uid === uid);
+    if (!farm?.crop) return { error: 'Nothing growing' };
+    seconds = cropSecondsLeft(farm, now);
+    apply = () => { farm.crop.readyAt = now; };
+  } else {
+    return { error: 'Nothing to speed up' };
+  }
+  if (seconds <= 0) return { error: 'Already finished' };
+  const cost = gemCost(seconds);
+  if (state.gems < cost) return { error: `Need ${cost} gems` };
+  state.gems -= cost;
+  apply();
+  return { cost, seconds };
 }
 
 // ------------------------------------------------------------------ eggs
@@ -472,12 +598,13 @@ export function buyEgg(state, speciesId) {
   const def = SPECIES[speciesId];
   if (!def) return { error: 'Unknown egg' };
   if (def.elements.length !== 1) return { error: 'Only base eggs are for sale' };
-  if (state.pending.length >= 3) return { error: 'The hatchery is full' };
+  if (!meetsLevel(state, def.unlock)) return { error: gateText(def.unlock), locked: def.unlock };
+  if (state.pending.length >= HATCHERY_SLOTS) return { error: 'The hatchery is full' };
   if (state.gold < def.eggCost) return { error: 'Not enough gold' };
   state.gold -= def.eggCost;
   const egg = {
-    uid: nextUid(), species: speciesId,
-    readyAt: Date.now() + CONFIG.eggSeconds * 1000, bought: true,
+    uid: nextUid(), species: speciesId, rarity: def.rarity, bought: true,
+    readyAt: Date.now() + hatchSecondsFor(speciesId) * 1000,
   };
   state.pending.push(egg);
   return { egg };
@@ -512,7 +639,8 @@ export function hatch(state, eggUid, homeUid = null) {
     }
   }
   assignHomes(state);
-  return { dragon, species: egg.species, isNew, housed: !!dragon.home };
+  const playerLevels = addPlayerXp(state, PLAYER.xp.hatch);
+  return { dragon, species: egg.species, isNew, housed: !!dragon.home, playerLevels };
 }
 
 export function moveDragon(state, dragonUid, homeUid) {

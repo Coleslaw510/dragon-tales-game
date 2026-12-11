@@ -3,6 +3,7 @@
 import {
   SPECIES, BUILDINGS, CROPS, ELEMENTS, ELEMENT_ORDER, ELEMENT_ICON, CONFIG,
   ISLANDS, ISLAND_W, BUILD_BOUNDS, TREE, RARITY, GRID, boundsFor,
+  PLAYER, BATTLE, gemCost, HATCH_SECONDS, BREED_SECONDS,
 } from './data.js';
 import {
   collectHabitat, collectAll, pendingTotal, addBuilding, moveBuilding, removeBuilding,
@@ -11,7 +12,13 @@ import {
   waitingCount, snapX, snapY, isHabitatCollectable, habitatCap, goldRate, feedDragon,
   xpNeed, plantCrop, harvest, cropReady, cropSecondsLeft, moveDragon, habitatOf,
   clearTree, islandAt, islandById, treesOnIsland,
+  playerProgress, playerXpNeed, meetsLevel, gateText, breedingCave, breedDone,
+  breedSecondsLeft, collectBreeding, speedUp, HATCHERY_SLOTS, hatchSecondsFor,
 } from './state.js';
+import {
+  battleGate, eligibleDragons, makeBattle, useMove, settleBattle, active,
+  moveAvailable, effectiveness, dragonHp,
+} from './battle.js';
 import {
   camera, screenToWorld, setPanLocked, centerOn,
 } from './world.js';
@@ -27,8 +34,28 @@ let selectedUid = null;
 let selA = null;
 let selB = null;
 let codexFilter = 'all';
+let codexRarity = 'all';
+let codexOwned = 'all';
+let battle = null;
+let battleTeam = new Set();
+let lastKeeperLevel = null;
 
 const fmt = (n) => Math.floor(n).toLocaleString('en-US');
+
+// "45s", "3m 20s", "1h 5m"
+function timeText(sec) {
+  const s2 = Math.max(0, Math.ceil(sec));
+  if (s2 < 60) return `${s2}s`;
+  const m = Math.floor(s2 / 60);
+  if (m < 60) return `${m}m${s2 % 60 ? ` ${s2 % 60}s` : ''}`;
+  const h = Math.floor(m / 60);
+  return `${h}h${m % 60 ? ` ${m % 60}m` : ''}`;
+}
+
+const gemPill = (kind, uid, seconds) => `<button class="gem-skip" data-speed="${kind}" data-uid="${uid}"
+  ${seconds > 0 ? '' : 'disabled'}><span class="gem-icon"></span>${seconds > 0 ? gemCost(seconds) : 0}</button>`;
+
+const lockTag = (level) => `<span class="lock-tag">Level ${level}</span>`;
 const PLACEHOLDER = 'art/build/dragon-placeholder.png';
 
 // ------------------------------------------------------------------ helpers
@@ -72,6 +99,22 @@ export function initUI(theState, theHooks) {
   el.gold = $('#gold-value');
   el.food = $('#food-value');
   el.eggs = $('#egg-value');
+  el.gems = $('#gem-value');
+  el.lvlBadge = $('#lvl-badge');
+  el.lvlNum = $('#lvl-num');
+  el.lvlRing = $('#lvl-ring');
+  el.infoPop = $('#info-pop');
+  el.caveStatus = $('#cave-status');
+  el.codexFilter2 = $('#codex-filter2');
+  el.codexFilter3 = $('#codex-filter3');
+  el.battlePick = $('#battle-pick');
+  el.battleHint = $('#battle-hint');
+  el.battleRecord = $('#battle-record');
+  el.battleFoes = $('#battle-foes');
+  el.battleTeamEl = $('#battle-team');
+  el.battleLog = $('#battle-log');
+  el.battleMoves = $('#battle-moves');
+  el.battleDot = $('#battle-dot');
   el.goldCounter = $('#gold-counter');
   el.collectAll = $('#btn-collect-all');
   el.collectAllAmount = $('#collect-all-amount');
@@ -96,6 +139,8 @@ export function initUI(theState, theHooks) {
   bindBreedScreen();
   bindSheet();
   bindObjectGestures();
+  bindInfo();
+  bindBattle();
   bindMisc();
 }
 
@@ -120,6 +165,19 @@ function renderIslands() {
 export function renderHud() {
   el.gold.textContent = fmt(state.gold);
   if (el.food) el.food.textContent = fmt(state.food);
+  if (el.gems) el.gems.textContent = fmt(state.gems || 0);
+  const prog = playerProgress(state);
+  if (lastKeeperLevel != null && prog.level > lastKeeperLevel) celebrateLevel(prog.level);
+  lastKeeperLevel = prog.level;
+  if (el.lvlNum) el.lvlNum.textContent = String(prog.level);
+  if (el.lvlRing) el.lvlRing.style.setProperty('--p', String(prog.maxed ? 100 : Math.round((prog.xp / prog.need) * 100)));
+  if (el.battleDot) {
+    const gate = battleGate(state);
+    el.battleDot.hidden = gate.ok;
+    el.battleDot.classList.add('lock');
+    const text = `Lv ${BATTLE.unlockLevel}`;
+    if (el.battleDot.textContent !== text) el.battleDot.textContent = text;
+  }
   if (el.buildGold) el.buildGold.textContent = fmt(state.gold);
   if (el.buildDot) el.buildDot.hidden = !state.dragons.some((d) => !d.home);
   el.eggs.textContent = state.pending.filter((e) => eggReady(e)).length;
@@ -133,10 +191,105 @@ export function renderHud() {
   renderIslandBar();
 }
 
+// What just opened at this level, if anything.
+function celebrateLevel(level) {
+  const bits = [];
+  const dragons = Object.values(SPECIES).filter((d) => d.unlock === level);
+  if (dragons.length) bits.push(`${dragons.length} new dragons`);
+  for (const b of Object.values(BUILDINGS)) if (b.unlock === level && b.element) bits.push(b.name);
+  for (const c of Object.values(CROPS)) if (c.unlock === level) bits.push(c.name);
+  el.lvlBadge.classList.remove('pop');
+  void el.lvlBadge.offsetWidth;
+  el.lvlBadge.classList.add('pop');
+  toast(`Keeper level ${level}${bits.length ? ` · ${bits.join(', ')}` : ''}`);
+}
+
 export function pulseCounter() {
   el.goldCounter.classList.remove('pulse');
   void el.goldCounter.offsetWidth;
   el.goldCounter.classList.add('pulse');
+}
+
+// ------------------------------------------------------------------ info
+// Every counter in the HUD answers "what is this?" when tapped.
+function infoFor(kind) {
+  const prog = playerProgress(state);
+  if (kind === 'gold') {
+    return {
+      title: 'Gold', icon: '<span class="coin-icon"></span>',
+      body: 'Dragons living in a habitat fill its gold pool. Tap a habitat when a coin bubble pops up to collect it. Gold builds habitats, buys eggs and plants crops.',
+      rows: [`You have ${fmt(state.gold)} gold`],
+    };
+  }
+  if (kind === 'food') {
+    return {
+      title: 'Food', icon: '<span class="food-icon"></span>',
+      body: 'Grown on farms. Feed it to dragons to level them up — a level 10 dragon earns gold far faster than a level 1.',
+      rows: [`You have ${fmt(state.food)} food`, `A feed costs ${CONFIG.feedFood} food`],
+    };
+  }
+  if (kind === 'gems') {
+    return {
+      title: 'Gems', icon: '<span class="gem-icon"></span>',
+      body: 'Gems skip timers. One gem buys a minute off any egg, breeding or crop. Won from battles.',
+      rows: [`You have ${fmt(state.gems || 0)} gems`],
+    };
+  }
+  if (kind === 'eggs') {
+    const ready = state.pending.filter((e) => eggReady(e)).length;
+    return {
+      title: 'Eggs', icon: '<span class="egg-icon"></span>',
+      body: 'Eggs waiting in the hatchery. The number shows how many are ready. Tap a hatched egg to choose its habitat.',
+      rows: [`${state.pending.length} of ${HATCHERY_SLOTS} spaces used`, `${ready} ready to hatch`],
+    };
+  }
+  // level
+  const nextLevel = prog.level + 1;
+  const dragons = Object.values(SPECIES).filter((d) => d.unlock === nextLevel).length;
+  const habs = Object.values(BUILDINGS).filter((b) => b.unlock === nextLevel && b.element).map((b) => b.name);
+  const crops = Object.values(CROPS).filter((c) => c.unlock === nextLevel).map((c) => c.name);
+  const next = [
+    dragons ? `${dragons} new dragon${dragons > 1 ? 's' : ''}` : '',
+    habs.length ? habs.join(', ') : '',
+    crops.length ? crops.join(', ') : '',
+  ].filter(Boolean);
+  return {
+    title: `Keeper level ${prog.level}`, icon: '',
+    body: 'You earn keeper XP by collecting gold, hatching eggs, breeding, harvesting, clearing trees and winning battles. Levels unlock dragons, habitats and crops.',
+    rows: [
+      prog.maxed ? 'Top level reached' : `${fmt(prog.xp)} / ${fmt(prog.need)} xp to level ${nextLevel}`,
+      next.length ? `Next level: ${next.join(' · ')}` : '',
+    ].filter(Boolean),
+  };
+}
+
+function showInfo(kind) {
+  const info = infoFor(kind);
+  el.infoPop.innerHTML = `
+    <h3>${info.icon}${info.title}</h3>
+    <p>${info.body}</p>
+    ${info.rows.map((r) => `<div class="ip-row">${r}</div>`).join('')}
+    <button class="ip-close">Got it</button>`;
+  el.infoPop.hidden = false;
+  el.toast.hidden = true;
+  el.infoPop.querySelector('.ip-close').onclick = () => { el.infoPop.hidden = true; };
+}
+
+function bindInfo() {
+  document.querySelectorAll('[data-info]').forEach((node) => {
+    node.onclick = (e) => {
+      e.stopPropagation();
+      const kind = node.dataset.info;
+      if (!el.infoPop.hidden && el.infoPop.dataset.kind === kind) { el.infoPop.hidden = true; return; }
+      el.infoPop.dataset.kind = kind;
+      showInfo(kind);
+    };
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (el.infoPop.hidden) return;
+    if (e.target.closest('#info-pop') || e.target.closest('[data-info]')) return;
+    el.infoPop.hidden = true;
+  }, true);
 }
 
 function bindIslandBar() {
@@ -181,6 +334,15 @@ function habitatBubble(b) {
   return `<div class="bubble"><span class="coin-icon"></span><span class="bub-amount">${fmt(b.gold)}</span></div>`;
 }
 
+function caveBubble(b) {
+  if (!b.breed) return null;
+  const done = breedDone(b);
+  const def = SPECIES[b.breed.species];
+  return `<div class="bubble ${done ? 'ripe' : ''}">
+    <img class="cs-egg" src="${def.egg}" alt="" style="filter:${def.eggTint || 'none'}">
+    <span class="bub-amount">${done ? 'Egg!' : timeText(breedSecondsLeft(b))}</span></div>`;
+}
+
 function farmBubble(b) {
   if (!b.crop || !cropReady(b)) return null;
   return `<div class="bubble ripe"><span class="food-icon"></span><span class="bub-amount">+${CROPS[b.crop.id].food}</span></div>`;
@@ -212,7 +374,7 @@ export function renderObjects() {
     node.style.zIndex = String(Math.round(b.y));
     node.classList.toggle('is-selected', selectedUid === b.uid);
     node.classList.toggle('is-farm', !!def.farm);
-    setBubble(node, def.farm ? farmBubble(b) : def.element ? habitatBubble(b) : null);
+    setBubble(node, def.farm ? farmBubble(b) : def.element ? habitatBubble(b) : (def.breed ? caveBubble(b) : null));
   }
 
   for (const t of state.trees) {
@@ -296,6 +458,7 @@ export function updateBubbles() {
     const def = BUILDINGS[b.type];
     if (def.element) setBubble(node, habitatBubble(b));
     else if (def.farm) setBubble(node, farmBubble(b));
+    else if (def.breed) setBubble(node, caveBubble(b));
   }
   renderHud();
   tickCard();
@@ -650,19 +813,43 @@ function renderDecorCard(uid) {
 
 // ---- cave
 function renderCaveCard() {
-  const cave = state.buildings.find((b) => b.type === 'cave');
+  const cave = breedingCave(state);
   const dragons = state.dragons.length;
+  const breed = cave?.breed;
+  const done = breedDone(cave);
+  const left = breedSecondsLeft(cave);
+  const eggDef = breed ? SPECIES[breed.species] : null;
   showCard(`
     <div class="oc-title">Breeding Cave</div>
-    <div class="oc-sub">${dragons >= 2
-    ? 'Pair two dragons and wait for an egg.'
-    : 'You need two dragons before anything happens in here.'}</div>
+    ${breed ? `
+      <div class="dc-head">
+        <img class="cs-egg" src="${eggDef.egg}" alt="" style="width:46px;height:52px;filter:${eggDef.eggTint || 'none'}">
+        <div class="dc-info">
+          <div class="oc-sub" style="margin:0">${done ? 'The egg is ready' : 'Brewing an egg'}</div>
+          <div class="xp-bar"><i style="width:${Math.round((1 - left / (BREED_SECONDS[breed.rarity] || 60)) * 100)}%"></i></div>
+          <div class="dc-xp">${done ? 'Collect it into the hatchery' : `${timeText(left)} left`}</div>
+        </div>
+      </div>`
+    : `<div class="oc-sub">${dragons >= 2
+      ? 'Pair two dragons and wait for an egg.'
+      : 'You need two dragons before anything happens in here.'}</div>`}
     <div class="oc-actions">
-      <button class="btn-small good" data-act="open" ${cave && dragons >= 2 ? '' : 'disabled'}>
-        ${cave ? 'Open the cave' : 'Not built'}
+      ${breed && !done ? gemPill('breed', cave.uid, left) : ''}
+      <button class="btn-small ${done ? 'good' : ''}" data-act="${breed ? 'collect' : 'open'}"
+        ${!breed && (!cave || dragons < 2) ? 'disabled' : ''}>
+        ${breed ? (done ? 'Collect egg' : 'Breeding…') : (cave ? 'Open the cave' : 'Not built')}
       </button>
     </div>`);
   cardActions.open = () => setTab('breed');
+  cardActions.collect = () => {
+    const res = collectBreeding(state, cave.uid);
+    if (res.error) { toast(res.error); return; }
+    toast(`${SPECIES[res.egg.species].name} egg in the hatchery · ${timeText(hatchSecondsFor(res.egg.species))}`);
+    renderObjects();
+    renderHud();
+    renderCaveCard();
+    hooks.save?.();
+  };
 }
 
 // ---- hatchery
@@ -672,25 +859,31 @@ function renderHatcheryCard(uid) {
   const ready = eggs.filter((e) => eggReady(e));
   showCard(`
     <div class="oc-title">Hatchery</div>
-    <div class="oc-sub">Buy eggs here. Tap a finished egg to pick its habitat.${
+    <div class="oc-sub">Eggs hatch here. ${eggs.length}/${HATCHERY_SLOTS} spaces · tap a hatched egg to pick its habitat${
   waiting ? ` · ${waiting} waiting for a home` : ''}</div>
     ${eggs.length ? `<div class="egg-row">${eggs.map((e) => {
     const def = SPECIES[e.species];
     const isReady = eggReady(e);
+    const left = eggSecondsLeft(e);
     return `<div class="egg-chip ${isReady ? 'ready' : ''}" data-hatch="${e.uid}">
         ${eggImg(def)}
-        <span class="ec-time">${isReady ? 'Hatch' : `${eggSecondsLeft(e)}s`}</span>
+        <span class="ec-time">${isReady ? 'Hatch' : timeText(left)}</span>
+        ${isReady ? '' : gemPill('egg', e.uid, left)}
       </div>`;
-  }).join('')}</div>` : ''}
+  }).join('')}</div>` : '<div class="oc-empty">Empty. Buy an egg, or breed one in the cave.</div>'}
     <div class="oc-actions">
       <button class="btn-small" data-act="buy">Buy egg</button>
       <button class="btn-small" data-act="hatch" ${ready.length ? '' : 'disabled'}>
-        ${ready.length ? 'Hatch' : eggs.length ? `${Math.min(...eggs.map((e) => eggSecondsLeft(e)))}s` : 'No eggs'}
+        ${ready.length ? 'Hatch' : eggs.length ? timeText(Math.min(...eggs.map((e) => eggSecondsLeft(e)))) : 'No eggs'}
       </button>
     </div>`);
 
   el.objCard.querySelectorAll('[data-hatch]').forEach((chip) => {
-    chip.onclick = (ev) => { ev.stopPropagation(); startHatch(chip.dataset.hatch); };
+    chip.onclick = (ev) => {
+      if (ev.target.closest('[data-speed]')) return;
+      ev.stopPropagation();
+      startHatch(chip.dataset.hatch);
+    };
   });
   cardActions.buy = () => openEggShop(uid);
   cardActions.hatch = () => {
@@ -707,14 +900,14 @@ function renderFarmCard(uid) {
   showCard(`
     <div class="oc-title">Food Farm</div>
     <div class="oc-sub">${crop
-    ? `${crop.name} · ${ripe ? 'ripe' : `${cropSecondsLeft(b)}s left`}`
+    ? `${crop.name} · ${ripe ? 'ripe' : `${timeText(cropSecondsLeft(b))} left`}`
     : 'Nothing planted. Grow food, then feed your dragons.'}</div>
     ${crop ? `<div class="crop-bar"><i id="crop-fill" style="width:${cropPercent(b)}%"></i></div>` : ''}
     <div class="oc-actions">
       ${crop
     ? `<button class="btn-small ${ripe ? 'good' : ''}" data-act="harvest" ${ripe ? '' : 'disabled'} id="harvest-btn">
-           ${ripe ? `Harvest +${crop.food}` : `${cropSecondsLeft(b)}s`}
-         </button>`
+           ${ripe ? `Harvest +${crop.food}` : `${timeText(cropSecondsLeft(b))}`}
+         </button>${ripe ? '' : gemPill('crop', uid, cropSecondsLeft(b))}`
     : '<button class="btn-small" data-act="plant">Grow food</button>'}
       <button class="btn-small danger" data-act="remove">Remove</button>
     </div>`);
@@ -822,11 +1015,13 @@ function openEggShop(nestUid) {
   const bases = Object.entries(SPECIES).filter(([, d]) => d.elements.length === 1);
   const items = bases.map(([id, def]) => {
     const owned = !!state.codex[id];
-    const cant = state.gold < def.eggCost;
-    return `<div class="sheet-item ${cant ? 'cant' : ''}" data-pick="${id}">
+    const locked = !meetsLevel(state, def.unlock);
+    const cant = locked || state.gold < def.eggCost;
+    return `<div class="sheet-item ${cant ? 'cant' : ''} ${locked ? 'locked' : ''}" data-pick="${id}">
       ${eggImg(def)}
       <span class="si-name">${def.name}</span>
-      <span class="si-lv">${owned ? 'Owned · ' : ''}${fmt(def.eggCost)} gold</span>
+      <span class="si-lv">${locked ? lockTag(def.unlock)
+    : `${owned ? 'Owned · ' : ''}${fmt(def.eggCost)} gold · ${timeText(hatchSecondsFor(id))}`}</span>
     </div>`;
   }).join('');
   openSheet('Buy an egg', items, (id) => {
@@ -868,18 +1063,19 @@ function openHabitatPicker({ species, title, onPick, current = null }) {
 
 function openCropPicker(farmUid) {
   const items = Object.entries(CROPS).map(([id, crop]) => {
-    const cant = state.gold < crop.cost;
-    return `<div class="sheet-item ${cant ? 'cant' : ''}" data-pick="${id}">
+    const locked = !meetsLevel(state, crop.unlock);
+    const cant = locked || state.gold < crop.cost;
+    return `<div class="sheet-item ${cant ? 'cant' : ''} ${locked ? 'locked' : ''}" data-pick="${id}">
       <span class="crop-dot" style="background:${crop.color}"></span>
       <span class="si-name">${crop.name}</span>
-      <span class="si-lv">${crop.cost} gold · ${crop.seconds}s</span>
-      <span class="si-lv">+${crop.food} food</span>
+      <span class="si-lv">${locked ? lockTag(crop.unlock)
+    : `${fmt(crop.cost)} gold · ${timeText(crop.seconds)} · +${crop.food} food`}</span>
     </div>`;
   }).join('');
   openSheet('Grow food', items, (id) => {
     const res = plantCrop(state, farmUid, id);
-    closeSheet();
     if (res.error) { toast(res.error); return; }
+    closeSheet();
     renderHud();
     renderFarmCard(farmUid);
     hooks.save?.();
@@ -951,6 +1147,7 @@ function viewCenterSpot() {
 
 function buyAndPlace(type) {
   const def = BUILDINGS[type];
+  if (!meetsLevel(state, def.unlock)) { toast(gateText(def.unlock)); return; }
   if (state.gold < def.cost) { toast('Not enough gold'); return; }
   const start = viewCenterSpot();
   const spot = placementProblem(state, type, start.x, start.y) ? findFreeSpot(type, start) : start;
@@ -1000,13 +1197,14 @@ export function renderBuildScreen() {
     <div class="build-group-label">${g.label}</div>
     ${g.types.map((type) => {
     const def = BUILDINGS[type];
-    const cant = state.gold < def.cost;
+    const locked = !meetsLevel(state, def.unlock);
+    const cant = locked || state.gold < def.cost;
     const owned = def.unique && state.buildings.some((b) => b.type === type);
-    return `<button class="build-tile ${cant ? 'cant' : ''}${owned ? ' owned' : ''}" data-type="${type}">
+    return `<button class="build-tile ${cant ? 'cant' : ''}${owned ? ' owned' : ''}${locked ? ' locked' : ''}" data-type="${type}">
         <img class="bt-img" src="${def.sprite}" alt="" style="filter:${def.tint || 'none'}">
         <span class="bt-name">${def.name}</span>
-        <span class="bt-desc">${owned ? 'Already built' : def.desc}</span>
-        <span class="bt-cost"><span class="coin-icon"></span>${fmt(def.cost)}</span>
+        <span class="bt-desc">${owned ? 'Already built' : locked ? `Unlocks at keeper level ${def.unlock}` : def.desc}</span>
+        <span class="bt-cost">${locked ? lockTag(def.unlock) : `<span class="coin-icon"></span>${fmt(def.cost)}`}</span>
       </button>`;
   }).join('')}`).join('');
 
@@ -1025,10 +1223,12 @@ function bindDock() {
 export function setTab(name) {
   // the breeding screen is reached through a building, so Island stays lit
   const lit = name === 'breed' ? 'island' : name;
+  el.infoPop.hidden = true;
   for (const t of el.dock.querySelectorAll('.tab')) {
     t.classList.toggle('active', t.dataset.tab === lit);
   }
   $('#screen-build').hidden = name !== 'build';
+  $('#screen-battle').hidden = name !== 'battle';
   $('#screen-breed').hidden = name !== 'breed';
   $('#screen-codex').hidden = name !== 'codex';
   closeSheet();
@@ -1036,6 +1236,7 @@ export function setTab(name) {
   if (name === 'build') renderBuildScreen();
   if (name === 'breed') renderBreed();
   if (name === 'codex') renderCodex();
+  if (name === 'battle') renderBattle();
   if (name === 'island') { renderObjects(); renderHud(); }
 }
 
@@ -1108,11 +1309,43 @@ export function renderBreed() {
     const def = SPECIES[e.species];
     return `<div class="egg-card ${ready ? 'ready' : ''}" data-egg="${e.uid}">
       ${eggImg(def)}
-      <span class="egg-time">${ready ? 'Hatch' : `${eggSecondsLeft(e)}s`}</span>
+      <span class="egg-time">${ready ? 'Hatch' : timeText(eggSecondsLeft(e))}</span>
     </div>`;
-  }).join('') || '<span style="font-size:12px;color:#8a6338">No eggs waiting</span>';
+  }).join('') || '<span style="font-size:12px;color:#8a6338">No eggs in the hatchery</span>';
 
-  $('#btn-breed').disabled = !(selA && selB && preview.length);
+  renderCaveStatus();
+  const cave = breedingCave(state);
+  $('#btn-breed').disabled = !(selA && selB && preview.length) || !!cave?.breed;
+}
+
+function renderCaveStatus() {
+  const cave = breedingCave(state);
+  const breed = cave?.breed;
+  if (!breed) { el.caveStatus.hidden = true; el.caveStatus.innerHTML = ''; return; }
+  const def = SPECIES[breed.species];
+  const done = breedDone(cave);
+  const left = breedSecondsLeft(cave);
+  const total = BREED_SECONDS[breed.rarity] || 60;
+  el.caveStatus.hidden = false;
+  el.caveStatus.innerHTML = `
+    <div class="cs-head">
+      <img class="cs-egg" src="${def.egg}" alt="" style="filter:${def.eggTint || 'none'}">
+      <span>${done ? 'Egg ready' : 'Brewing an egg'}</span>
+      <span class="spacer"></span>
+      <span style="font-size:12px;color:#8a6338">${done ? '' : timeText(left)}</span>
+      ${done ? '<button class="gem-skip" data-collect="1" style="border-color:#2d7015;background:linear-gradient(#e8ffd4,#b8e88a);color:#2d6015">Collect</button>'
+    : gemPill('breed', cave.uid, left)}
+    </div>
+    <div class="cs-bar"><i style="width:${Math.min(100, Math.round((1 - left / total) * 100))}%"></i></div>`;
+  el.caveStatus.querySelector('[data-collect]')?.addEventListener('click', () => {
+    const res = collectBreeding(state, cave.uid);
+    if (res.error) { toast(res.error); return; }
+    toast(`${SPECIES[res.egg.species].name} egg in the hatchery`);
+    renderBreed();
+    renderHud();
+    renderObjects();
+    hooks.save?.();
+  });
 }
 
 function bindBreedScreen() {
@@ -1153,7 +1386,8 @@ function doBreed() {
   renderBreed();
   renderHud();
   hooks.save?.();
-  toast(`${SPECIES[res.egg.species].name} egg laid. ${CONFIG.breedSeconds}s to hatch`);
+  const rarity = res.breed.rarity;
+  toast(`Breeding started · ${timeText(BREED_SECONDS[rarity] || 60)} (${rarity})`);
 }
 
 export function showReveal(res) {
@@ -1181,33 +1415,183 @@ function bindSheet() {
 }
 
 export function renderCodex() {
-  $('#codex-count').textContent = `${codexCount(state)} / ${totalSpecies()}`;
-  const filters = [
+  const owned = Object.values(state.codex).filter(Boolean).length;
+  $('#codex-count').textContent = `${owned} / ${totalSpecies()}`;
+
+  const elements = [
     { id: 'all', label: 'All' },
     ...ELEMENT_ORDER.map((e) => ({ id: e, label: ELEMENTS[e].name })),
-    { id: 'rare', label: 'Rare+' },
   ];
-  $('#codex-filter').innerHTML = filters.map((f) => `
+  $('#codex-filter').innerHTML = elements.map((f) => `
     <button class="filter-chip${codexFilter === f.id ? ' on' : ''}" data-filter="${f.id}">${f.label}</button>`)
     .join('');
   $('#codex-filter').querySelectorAll('[data-filter]').forEach((b) => {
     b.onclick = () => { codexFilter = b.dataset.filter; renderCodex(); };
   });
 
+  const rarities = [
+    { id: 'all', label: 'Any rarity' },
+    { id: 'Common', label: 'Common' },
+    { id: 'Rare', label: 'Rare' },
+    { id: 'Epic', label: 'Epic' },
+    { id: 'Legendary', label: 'Legendary' },
+  ];
+  const ownOpts = [
+    { id: 'all', label: 'Everything' },
+    { id: 'owned', label: 'Found' },
+    { id: 'missing', label: 'Missing' },
+    { id: 'unlocked', label: 'Unlocked' },
+  ];
+  el.codexFilter2.innerHTML = rarities.map((f) => `
+    <button class="filter-chip${codexRarity === f.id ? ' on' : ''}" data-rarity="${f.id}">${f.label}</button>`).join('');
+  el.codexFilter3.innerHTML = ownOpts.map((f) => `
+    <button class="filter-chip${codexOwned === f.id ? ' on' : ''}" data-owned="${f.id}">${f.label}</button>`).join('');
+  el.codexFilter3.querySelectorAll('[data-owned]').forEach((b) => {
+    b.onclick = () => { codexOwned = b.dataset.owned; renderCodex(); };
+  });
+  el.codexFilter2.querySelectorAll('[data-rarity]').forEach((b) => {
+    b.onclick = () => { codexRarity = b.dataset.rarity; renderCodex(); };
+  });
+
   let list = Object.entries(SPECIES);
-  if (codexFilter === 'rare') list = list.filter(([, d]) => d.rarity !== 'Common');
-  else if (codexFilter !== 'all') list = list.filter(([, d]) => d.elements.includes(codexFilter));
+  if (codexFilter !== 'all') list = list.filter(([, d]) => d.elements.includes(codexFilter));
+  if (codexRarity !== 'all') list = list.filter(([, d]) => d.rarity === codexRarity);
+  if (codexOwned === 'owned') list = list.filter(([id]) => state.codex[id]);
+  if (codexOwned === 'missing') list = list.filter(([id]) => !state.codex[id]);
+  if (codexOwned === 'unlocked') list = list.filter(([, d]) => meetsLevel(state, d.unlock));
   list.sort((a, b) => a[1].tier - b[1].tier || a[1].name.localeCompare(b[1].name));
 
   $('#codex-grid').innerHTML = list.map(([id, def]) => {
     const known = !!state.codex[id];
-    return `<div class="codex-card ${known ? '' : 'locked'}">
+    const locked = !meetsLevel(state, def.unlock);
+    return `<div class="codex-card ${known ? '' : 'locked'}${locked ? ' gate' : ''}">
       ${dragonImg(def, '', true)}
       <span class="cc-name">${known ? def.name : '???'}</span>
       <span class="cc-els">${def.elements.map((e) => badge(e)).join('')}</span>
       <span class="cc-rar" style="color:${RARITY[def.rarity].deep}">${def.rarity}</span>
+      ${locked && !known ? `<span class="lock-tag cc-lock">Lv ${def.unlock}</span>` : ''}
     </div>`;
-  }).join('') || '<p class="sheet-empty">Nothing here yet.</p>';
+  }).join('') || '<p class="sheet-empty">Nothing matches those filters.</p>';
+}
+
+// ------------------------------------------------------------------ battle
+function renderBattle() {
+  const gate = battleGate(state);
+  el.battleRecord.textContent = `${state.battles.wins}W · ${state.battles.losses}L`;
+  $('#battle-setup').hidden = false;
+  $('#battle-field').hidden = true;
+  if (!gate.ok) {
+    el.battleHint.textContent = gate.reason;
+    el.battlePick.innerHTML = '';
+    $('#btn-fight').disabled = true;
+    return;
+  }
+  const pool = eligibleDragons(state);
+  el.battleHint.textContent = `Pick up to ${BATTLE.teamSize}. Dragons need level ${BATTLE.minDragonLevel}.`;
+  el.battlePick.innerHTML = pool.map((d) => {
+    const def = SPECIES[d.species];
+    const on = battleTeam.has(d.uid);
+    return `<button class="pick-card ${on ? 'on' : ''}" data-pickdragon="${d.uid}">
+      ${dragonImg(def, '', true)}
+      <span class="pc-info"><b>${def.name}</b><span>Lv ${d.level} · ${dragonHp(d)} hp</span></span>
+    </button>`;
+  }).join('');
+  el.battlePick.querySelectorAll('[data-pickdragon]').forEach((b) => {
+    b.onclick = () => {
+      const uid = b.dataset.pickdragon;
+      if (battleTeam.has(uid)) battleTeam.delete(uid);
+      else if (battleTeam.size < BATTLE.teamSize) battleTeam.add(uid);
+      else { toast(`Only ${BATTLE.teamSize} dragons per fight`); return; }
+      renderBattle();
+    };
+  });
+  $('#btn-fight').disabled = battleTeam.size === 0;
+}
+
+function fighterCard(u, isActive) {
+  const def = SPECIES[u.species];
+  const pct = Math.max(0, Math.round((u.hp / u.maxHp) * 100));
+  return `<div class="fighter${u.hp <= 0 ? ' down' : ''}${isActive ? ' active' : ''}${pct <= 35 ? ' low' : ''}" data-unit="${u.uid}">
+    ${dragonImg(def, '', true)}
+    <div class="f-name">${u.name}</div>
+    <div class="f-lv">Lv ${u.level} · ${u.hp}/${u.maxHp}</div>
+    <div class="hp-bar"><i style="width:${pct}%"></i></div>
+  </div>`;
+}
+
+function renderField() {
+  if (!battle) return;
+  $('#battle-setup').hidden = true;
+  $('#battle-field').hidden = false;
+  el.battleFoes.innerHTML = battle.foes.map((u, i) => fighterCard(u, i === battle.foeIdx && u.hp > 0)).join('');
+  el.battleTeamEl.innerHTML = battle.team.map((u, i) => fighterCard(u, i === battle.teamIdx && u.hp > 0)).join('');
+  $('#btn-flee').hidden = battle.over;
+  el.battleLog.innerHTML = battle.log.slice(-6).map((l) => `<p>${l}</p>`).join('');
+  el.battleLog.scrollTop = el.battleLog.scrollHeight;
+
+  const me = active(battle, 'team');
+  if (battle.over || !me) {
+    el.battleMoves.innerHTML = battle.over
+      ? `<button class="move-btn" id="btn-done" style="grid-column:1/-1">${battle.won ? 'Claim the win' : 'Back to the island'}</button>`
+      : '';
+    $('#btn-done')?.addEventListener('click', () => {
+      if (battle.over) settleBattle(state, battle);
+      battle = null;
+      battleTeam.clear();
+      renderHud();
+      renderObjects();
+      hooks.save?.();
+      renderBattle();
+    });
+    return;
+  }
+  el.battleMoves.innerHTML = me.moves.map((m, i) => {
+    const ok = moveAvailable(m);
+    const eff = m.kind === 'heal' ? '' : effectivenessLabelFor(m, battle.foes[battle.foeIdx]);
+    return `<button class="move-btn" data-move="${i}" ${ok && battle.turn === 'player' ? '' : 'disabled'}>
+      ${m.name}<small>${m.kind === 'heal' ? 'heal' : `pow ${m.power}${eff ? ` · ${eff}` : ''}`}</small>
+    </button>`;
+  }).join('');
+  el.battleMoves.querySelectorAll('[data-move]').forEach((b) => {
+    b.onclick = () => {
+      useMove(battle, Number(b.dataset.move));
+      renderField();
+      if (battle.over) {
+        const res = settleBattle(state, battle);
+        if (res?.won) toast(`Won · +${fmt(res.gold)} gold · +${res.gems} gems`);
+        renderHud();
+        renderObjects();
+        hooks.save?.();
+      }
+    };
+  });
+}
+
+function effectivenessLabelFor(move, defender) {
+  if (!defender || !move.element) return '';
+  const eff = effectiveness(move.element, defender.elements);
+  return eff > 1 ? 'strong' : (eff < 1 ? 'weak' : '');
+}
+
+function startFight() {
+  battle = makeBattle(state, [...battleTeam]);
+  if (!battle) { toast('Pick a dragon first'); return; }
+  renderField();
+}
+
+function bindBattle() {
+  $('#btn-fight').onclick = startFight;
+  $('#btn-flee').onclick = () => {
+    if (!battle || battle.over) { battle = null; renderBattle(); return; }
+    battle.over = true;
+    battle.won = false;
+    settleBattle(state, battle);
+    battle = null;
+    battleTeam.clear();
+    toast('Retreated');
+    renderBattle();
+    renderHud();
+  };
 }
 
 // ------------------------------------------------------------------ live refresh
@@ -1216,6 +1600,7 @@ export function tickCard() {
   const b = state.buildings.find((o) => o.uid === selectedUid);
   if (b) {
     if (b.type === 'nest') tickHatcheryCard();
+    else if (b.type === 'cave') tickCaveCard();
     else if (BUILDINGS[b.type].farm && b.crop) tickFarmCard(b);
     else if (BUILDINGS[b.type].element) tickHabitatCard(b);
     return;
@@ -1233,6 +1618,19 @@ function tickHabitatCard(b) {
   if (btn.textContent.trim() !== text) btn.textContent = text;
 }
 
+function tickCaveCard() {
+  const cave = breedingCave(state);
+  if (!cave?.breed) return;
+  const done = breedDone(cave);
+  const fill = el.objCard.querySelector('.xp-bar i');
+  const left = breedSecondsLeft(cave);
+  if (fill) fill.style.width = `${Math.round((1 - left / (BREED_SECONDS[cave.breed.rarity] || 60)) * 100)}%`;
+  const label = el.objCard.querySelector('.dc-xp');
+  const text = done ? 'Collect it into the hatchery' : `${timeText(left)} left`;
+  if (label && label.textContent !== text) label.textContent = text;
+  if (done) renderCaveCard();
+}
+
 function tickHatcheryCard() {
   for (const chip of el.objCard.querySelectorAll('[data-hatch]')) {
     const egg = state.pending.find((e) => e.uid === chip.dataset.hatch);
@@ -1240,15 +1638,16 @@ function tickHatcheryCard() {
     const ready = eggReady(egg);
     chip.classList.toggle('ready', ready);
     const label = chip.querySelector('.ec-time');
-    const text = ready ? 'Hatch' : `${eggSecondsLeft(egg)}s`;
+    const text = ready ? 'Hatch' : timeText(eggSecondsLeft(egg));
     if (label.textContent !== text) label.textContent = text;
+    if (ready && chip.querySelector('[data-speed]')) renderHatcheryCard(state.buildings.find((b) => b.type === 'nest')?.uid);
   }
   const btn = el.objCard.querySelector('[data-act="hatch"]');
   if (!btn) return;
   const ready = state.pending.filter((e) => eggReady(e));
   btn.disabled = ready.length === 0;
   const text = ready.length ? 'Hatch'
-    : state.pending.length ? `${Math.min(...state.pending.map((e) => eggSecondsLeft(e)))}s` : 'No eggs';
+    : state.pending.length ? timeText(Math.min(...state.pending.map((e) => eggSecondsLeft(e)))) : 'No eggs';
   if (btn.textContent.trim() !== text) btn.textContent = text;
 }
 
@@ -1261,10 +1660,10 @@ function tickFarmCard(b) {
   const crop = CROPS[b.crop.id];
   btn.disabled = !ripe;
   btn.classList.toggle('good', ripe);
-  const text = ripe ? `Harvest +${crop.food}` : `${cropSecondsLeft(b)}s`;
+  const text = ripe ? `Harvest +${crop.food}` : timeText(cropSecondsLeft(b));
   if (btn.textContent.trim() !== text) btn.textContent = text;
   const sub = el.objCard.querySelector('.oc-sub');
-  const subText = `${crop.name} · ${ripe ? 'ripe' : `${cropSecondsLeft(b)}s left`}`;
+  const subText = `${crop.name} · ${ripe ? 'ripe' : `${timeText(cropSecondsLeft(b))} left`}`;
   if (sub && sub.textContent !== subText) sub.textContent = subText;
 }
 
@@ -1277,14 +1676,31 @@ export function tickBreedTimers() {
     const ready = eggReady(egg);
     card.classList.toggle('ready', ready);
     const label = card.querySelector('.egg-time');
-    const text = ready ? 'Hatch' : `${eggSecondsLeft(egg)}s`;
+    const text = ready ? 'Hatch' : timeText(eggSecondsLeft(egg));
     if (label.textContent !== text) label.textContent = text;
   }
+  if (!el.caveStatus.hidden) renderCaveStatus();
 }
 
 // ------------------------------------------------------------------ misc
 function bindMisc() {
   el.collectAll.onclick = collectEverything;
+
+  // One handler for every gem speed-up pill in the game.
+  document.addEventListener('click', (e) => {
+    const pill = e.target.closest('[data-speed]');
+    if (!pill) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const res = speedUp(state, pill.dataset.speed, pill.dataset.uid);
+    if (res.error) { toast(res.error); return; }
+    toast(`Done · −${res.cost} gems`);
+    renderHud();
+    renderObjects();
+    if (!$('#screen-breed').hidden) renderBreed();
+    if (selectedUid && !el.objCard.hidden) selectBuilding(selectedUid);
+    hooks.save?.();
+  }, true);
   document.querySelectorAll('[data-close]').forEach((b) => {
     b.onclick = () => setTab('island');
   });
@@ -1296,9 +1712,10 @@ function bindMisc() {
         <h2>Dragon Tales</h2>
         <p>Your islands save automatically on this device.</p>
         <p style="font-size:12px;color:#a07840">
-          ${state.dragons.length} dragons · ${codexCount(state)} of ${totalSpecies()} species ·
-          ${state.buildings.length} buildings<br>
-          ${fmt(state.gold)} gold · ${fmt(state.food)} food · ${cleared} trees cleared
+          Keeper level ${playerProgress(state).level} · ${state.dragons.length} dragons ·
+          ${codexCount(state)} of ${totalSpecies()} species · ${state.buildings.length} buildings<br>
+          ${fmt(state.gold)} gold · ${fmt(state.food)} food · ${fmt(state.gems || 0)} gems ·
+          ${state.battles.wins} battle wins · ${cleared} trees cleared
         </p>
         <button class="btn-primary wide" id="set-close" style="margin-bottom:8px">Keep playing</button>
         <button class="btn-small danger" id="set-reset" style="width:100%">Start a new island</button>
@@ -1321,6 +1738,14 @@ export function toast(msg) {
   el.toast.hidden = false;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { el.toast.hidden = true; }, 1900);
+}
+
+export function refreshBattle() {
+  if (!$('#screen-battle').hidden) renderBattle();
+}
+
+export function currentBattle() {
+  return battle;
 }
 
 export function refreshAll() {

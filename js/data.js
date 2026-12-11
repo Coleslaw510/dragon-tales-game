@@ -77,6 +77,9 @@ export const RARITY = {
   Legendary: { label: 'Legendary', color: '#e0a020', deep: '#8a5a00', weight: 0.012 },
 };
 
+// Dragons unlock by rarity: commons early, legendaries once you're a real keeper.
+export const SPECIES_UNLOCK = { Common: 1, Rare: 3, Epic: 6, Legendary: 10 };
+
 
 // ------------------------------------------------------------------ species
 // Base dragons: named after their element, nothing else.
@@ -178,6 +181,7 @@ function buildSpecies() {
       name: `${ELEMENTS[el].name} Dragon`,
       elements: [el],
       rarity: 'Common',
+      unlock: SPECIES_UNLOCK.Common,
       tier: 1,
       sprite: baseSprite(el),
       egg: art(`egg-${el}`, b.egg),
@@ -205,6 +209,7 @@ function buildSpecies() {
         name: `${first[0]} Dragon`,
         elements: [a, b],
         rarity: first[1],
+        unlock: SPECIES_UNLOCK[first[1]],
         tier: 2,
         sprite: rareArt,
         egg: BASE[a].egg,
@@ -216,6 +221,7 @@ function buildSpecies() {
         name: `${second[0]} Dragon`,
         elements: [a, b],
         rarity: second[1],
+        unlock: SPECIES_UNLOCK[second[1]],
         tier: 3,
         sprite: epicArt,
         egg: BASE[a].egg,
@@ -233,11 +239,70 @@ export const SPECIES = buildSpecies();
 
 export const STARTERS = ['fire', 'plant'];
 
+// ------------------------------------------------------------------ progression
+// The player levels up from doing things. Levels gate what you can buy, build
+// and grow, so the island opens up instead of everything being on tap at once.
+export const PLAYER = {
+  maxLevel: 40,
+  xpNeed: (level) => 60 + (level - 1) * 40,
+  startGems: 25000,           // generous on purpose: testing speed-ups
+  xp: { collect: 1, perGold: 25, hatch: 25, breed: 15, harvest: 10, clear: 20, feed: 5, battle: 40 },
+};
+
+
+// How long things take. Real timestamps, so they keep running while closed.
+export const BREED_SECONDS = { Common: 60, Rare: 180, Epic: 600, Legendary: 1800 };
+export const HATCH_SECONDS = { Common: 45, Rare: 120, Epic: 300, Legendary: 900 };
+
+// One gem buys a minute off any timer (never less than one gem).
+export const gemCost = (secondsLeft) => Math.max(1, Math.ceil(secondsLeft / 60));
+
+// ------------------------------------------------------------------ battles
+export const BATTLE = {
+  unlockLevel: 2,
+  minDragonLevel: 5,
+  teamSize: 3,
+  reward: { gold: 120, gems: 8, xp: 40 },
+};
+
+// What each element is strong against. Everything else is neutral; the reverse
+// pairing counts as resisted.
+export const STRONG_AGAINST = {
+  fire: ['plant', 'ice'],
+  water: ['fire', 'earth'],
+  earth: ['lightning', 'metal'],
+  air: ['plant', 'earth'],
+  lightning: ['water', 'air'],
+  plant: ['water', 'earth'],
+  ice: ['plant', 'air'],
+  light: ['star', 'metal'],
+  metal: ['ice', 'light'],
+  star: ['light', 'metal'],
+};
+
+// The move each element brings to a fight.
+export const ELEMENT_MOVE = {
+  fire: { name: 'Ember Blast', power: 14 },
+  water: { name: 'Tidal Crash', power: 14 },
+  earth: { name: 'Rock Slam', power: 14 },
+  air: { name: 'Gust Cutter', power: 13 },
+  lightning: { name: 'Volt Strike', power: 15 },
+  plant: { name: 'Vine Lash', power: 13 },
+  ice: { name: 'Frost Bite', power: 14 },
+  light: { name: 'Sun Beam', power: 15 },
+  metal: { name: 'Iron Ram', power: 14 },
+  star: { name: 'Star Fall', power: 16 },
+};
+
+export const TACKLE = { name: 'Tackle', power: 8 };
+export const GUARD = { name: 'Guard', heal: 0.18 };
+
 // ------------------------------------------------------------------ buildings
 // w is display width in world pixels at zoom 1. Nothing here earns gold:
 // only dragons do, and their gold pools in the habitat they live in.
-const HABITAT = (element, cost, sprite, tint) => ({
+const HABITAT = (element, cost, unlock, sprite, tint) => ({
   name: `${ELEMENTS[element].name} Habitat`,
+  unlock,
   sprite: art(`habitat-${element}`, sprite),
   tint: art(`habitat-${element}`) ? null : (tint || null),
   cost,
@@ -251,29 +316,29 @@ const HABITAT = (element, cost, sprite, tint) => ({
 export const BUILDINGS = {
   nest: {
     name: 'Hatchery', sprite: 'art/build/building-hatchery.png', cost: 0, unique: true,
-    w: 250, r: 84,
+    w: 250, r: 84, nest: true,
     desc: 'Buy eggs here and choose which habitat each hatchling moves into.',
   },
   cave: {
-    name: 'Breeding Cave', sprite: 'art/build/building-breeding-cave.png', cost: 500, unique: true,
-    w: 260, r: 88,
+    name: 'Breeding Cave', sprite: 'art/build/building-breeding-cave.png', cost: 500, unique: true, unlock: 2,
+    w: 260, r: 88, breed: true,
     desc: 'Pair two dragons and wait for an egg.',
   },
   farm: {
-    name: 'Food Farm', sprite: 'art/build/building-food-farm.png', cost: 300,
+    name: 'Food Farm', sprite: 'art/build/building-food-farm.png', cost: 300, unlock: 1,
     w: 250, r: 86, farm: true,
     desc: 'Grow food here, then feed your dragons to level them up.',
   },
-  'habitat-fire': HABITAT('fire', 180, 'art/build/habitat-fire.png'),
-  'habitat-water': HABITAT('water', 180, 'art/build/habitat-water.png'),
-  'habitat-earth': HABITAT('earth', 200, 'art/build/habitat-fire.png', 'hue-rotate(20deg) saturate(0.55) brightness(0.95)'),
-  'habitat-air': HABITAT('air', 220, 'art/build/habitat-air.png'),
-  'habitat-lightning': HABITAT('lightning', 260, 'art/build/habitat-fire.png', 'hue-rotate(45deg) saturate(1.9) brightness(1.15)'),
-  'habitat-plant': HABITAT('plant', 180, 'art/build/habitat-nature.png'),
-  'habitat-ice': HABITAT('ice', 260, 'art/build/habitat-water.png', 'hue-rotate(-25deg) saturate(0.5) brightness(1.2)'),
-  'habitat-light': HABITAT('light', 300, 'art/build/habitat-light.png'),
-  'habitat-metal': HABITAT('metal', 300, 'art/build/habitat-dark.png', 'saturate(0.15) brightness(1.25)'),
-  'habitat-star': HABITAT('star', 360, 'art/build/habitat-dark.png'),
+  'habitat-fire': HABITAT('fire', 180, 1, 'art/build/habitat-fire.png'),
+  'habitat-water': HABITAT('water', 180, 1, 'art/build/habitat-water.png'),
+  'habitat-earth': HABITAT('earth', 200, 2, 'art/build/habitat-fire.png', 'hue-rotate(20deg) saturate(0.55) brightness(0.95)'),
+  'habitat-air': HABITAT('air', 220, 3, 'art/build/habitat-air.png'),
+  'habitat-lightning': HABITAT('lightning', 260, 4, 'art/build/habitat-fire.png', 'hue-rotate(45deg) saturate(1.9) brightness(1.15)'),
+  'habitat-plant': HABITAT('plant', 180, 1, 'art/build/habitat-nature.png'),
+  'habitat-ice': HABITAT('ice', 260, 5, 'art/build/habitat-water.png', 'hue-rotate(-25deg) saturate(0.5) brightness(1.2)'),
+  'habitat-light': HABITAT('light', 300, 7, 'art/build/habitat-light.png'),
+  'habitat-metal': HABITAT('metal', 300, 9, 'art/build/habitat-dark.png', 'saturate(0.15) brightness(1.25)'),
+  'habitat-star': HABITAT('star', 360, 12, 'art/build/habitat-dark.png'),
   tree: {
     name: 'Palm', sprite: 'art/build/tree.png', cost: 45,
     w: 155, r: 46, decor: true,
@@ -283,9 +348,11 @@ export const BUILDINGS = {
 
 // ------------------------------------------------------------------ crops
 export const CROPS = {
-  sunberry: { name: 'Sunberries', cost: 30, seconds: 25, food: 8, color: '#f2b632', desc: 'Quick. Eight food.' },
-  honeydew: { name: 'Honeydew', cost: 80, seconds: 70, food: 26, color: '#4caf3f', desc: 'Twenty-six food.' },
-  emberfruit: { name: 'Emberfruit', cost: 200, seconds: 200, food: 80, color: '#f0562f', desc: 'Eighty food. Worth the wait.' },
+  sunberry: { name: 'Sunberries', cost: 30, seconds: 60, food: 10, unlock: 1, color: '#f2b632', desc: 'A minute. Ten food.' },
+  honeydew: { name: 'Honeydew', cost: 80, seconds: 180, food: 32, unlock: 3, color: '#4caf3f', desc: 'Three minutes. Thirty-two food.' },
+  emberfruit: { name: 'Emberfruit', cost: 200, seconds: 480, food: 90, unlock: 5, color: '#f0562f', desc: 'Eight minutes. Ninety food.' },
+  moonmelon: { name: 'Moonmelon', cost: 420, seconds: 900, food: 190, unlock: 7, color: '#7b6cd8', desc: 'Fifteen minutes. A hundred and ninety food.' },
+  starberry: { name: 'Starberries', cost: 900, seconds: 1800, food: 420, unlock: 10, color: '#e0a020', desc: 'Half an hour. Four hundred and twenty food.' },
 };
 
 export const CONFIG = {
@@ -293,8 +360,6 @@ export const CONFIG = {
   // a habitat holds far more than a single dragon ever did
   habitatGoldCap: 200,
   habitatGoldCapPerLevel: 12,
-  breedSeconds: 25,
-  eggSeconds: 20,
   tickMs: 400,
   pityBreeds: 4,
   startGold: 900,
