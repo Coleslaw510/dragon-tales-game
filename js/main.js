@@ -8,6 +8,21 @@ import * as ui from './ui.js';
 import * as battle from './battle.js';
 
 const viewport = document.querySelector('#viewport');
+
+// ---------------------------------------------------------------- error surface
+// One bad frame must never leave a dead island: anything thrown is shown in a
+// small bar with a reload button, and the game keeps running underneath.
+const fatalEl = document.querySelector('#fatal');
+function showFatal(message) {
+  if (!fatalEl) return;
+  fatalEl.querySelector('.fatal-msg').textContent = String(message || 'Something went wrong');
+  fatalEl.hidden = false;
+}
+window.addEventListener('error', (e) => showFatal(e.message || 'Script error'));
+window.addEventListener('unhandledrejection', (e) => showFatal(e.reason?.message || e.reason || 'Promise rejected'));
+window.addEventListener('dt-error', (e) => showFatal(e.detail.message));
+document.querySelector('#fatal-reload')?.addEventListener('click', () => location.reload());
+document.querySelector('#fatal-close')?.addEventListener('click', () => { fatalEl.hidden = true; });
 const worldEl = document.querySelector('#world');
 
 let state = loadGame();
@@ -74,12 +89,23 @@ if (window.visualViewport) {
   visualViewport.addEventListener('scroll', pinToVisibleArea);
   pinToVisibleArea();
 }
+// iOS can leave a stale zoom offset behind after a gesture; once the viewport is
+// back to natural size, make sure the app really is back to natural size.
+setInterval(() => {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  if ((vv.scale || 1) <= 1.01 && appEl.style.transform) pinToVisibleArea();
+}, 700);
 
 // economy tick
 setInterval(() => {
   if (document.hidden) return;
-  tick(state);
-  ui.updateBubbles();
+  try {
+    tick(state);
+    ui.updateBubbles();
+  } catch (err) {
+    ui.reportError('economy-tick', err);
+  }
 }, CONFIG.tickMs);
 
 // autosave
@@ -122,4 +148,4 @@ setTimeout(() => {
 }, 1400);
 
 // expose for debugging from the console
-window.DT = { get state() { return state; }, ui, camera, battle, save: saveGame };
+window.DT = { get state() { return state; }, ui, camera, battle, save: saveGame, get errors() { return ui.errors; } };

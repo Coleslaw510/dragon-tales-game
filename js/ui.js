@@ -40,7 +40,29 @@ let battle = null;
 let battleTeam = new Set();
 let lastKeeperLevel = null;
 
+const BUILD = 'v3.1';
 const fmt = (n) => Math.floor(n).toLocaleString('en-US');
+
+// Nothing in a gesture or a timer is allowed to take the whole app down: every
+// entry point is wrapped, and anything thrown is reported to main.js, which puts
+// a recoverable banner on screen instead of dying silently.
+export const errors = [];
+export function reportError(where, err) {
+  const message = err && err.message ? err.message : String(err);
+  errors.push({ where, message, at: Date.now() });
+  if (errors.length > 30) errors.shift();
+  // eslint-disable-next-line no-console
+  console.error(`[dragon-tales] ${where}:`, err);
+  window.dispatchEvent(new CustomEvent('dt-error', { detail: { where, message } }));
+}
+const safe = (where, fn) => (...args) => {
+  try {
+    return fn(...args);
+  } catch (err) {
+    reportError(where, err);
+    return undefined;
+  }
+};
 
 // "45s", "3m 20s", "1h 5m"
 function timeText(sec) {
@@ -363,6 +385,7 @@ export function renderObjects() {
       nodes.set(b.uid, node);
     }
     const def = BUILDINGS[b.type];
+    if (!def) continue;             // a building type that no longer exists
     const img = node.querySelector('img');
     const src = def.sprite;
     if (img.getAttribute('src') !== src) img.src = src;
@@ -452,10 +475,12 @@ function setBubble(node, html) {
 }
 
 export function updateBubbles() {
+  if (!state) return;
   for (const b of state.buildings) {
     const node = nodes.get(b.uid);
     if (!node) continue;
     const def = BUILDINGS[b.type];
+    if (!def) continue;
     if (def.element) setBubble(node, habitatBubble(b));
     else if (def.farm) setBubble(node, farmBubble(b));
     else if (def.breed) setBubble(node, caveBubble(b));
@@ -582,6 +607,7 @@ function bindObjectGestures() {
       node,
       kind,
       tapDragon,
+      pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       moved: false,
@@ -589,10 +615,15 @@ function bindObjectGestures() {
     };
     if (kind === 'building') {
       const b = state.buildings.find((o) => o.uid === uid);
+      if (!b) { drag = null; return; }
       drag.origin = { x: b.x, y: b.y };
       node.style.transition = 'none';
       setPanLocked(true);
-      node.setPointerCapture?.(e.pointerId);
+      // WebKit throws here when the pointer is already gone; the drag still
+      // works without capture, so never let it break the gesture.
+      try {
+        node.setPointerCapture?.(e.pointerId);
+      } catch { /* no capture, fine */ }
     }
   };
 
@@ -613,6 +644,7 @@ function bindObjectGestures() {
       const start = screenToWorld(drag.startX, drag.startY);
       const now = screenToWorld(e.clientX, e.clientY);
       const b = state.buildings.find((o) => o.uid === drag.uid);
+      if (!b) { drag = null; setPanLocked(false); return; }
       b.x = snapX(drag.origin.x + (now.x - start.x));
       b.y = snapY(drag.origin.y + (now.y - start.y));
       drag.node.style.left = `${b.x}px`;
@@ -646,8 +678,9 @@ function bindObjectGestures() {
       return;
     }
     const b = state.buildings.find((o) => o.uid === d.uid);
-    d.node.classList.remove('is-dragging');
-    $('#world').classList.remove('snapping');
+    d.node?.classList.remove('is-dragging');
+    $('#world')?.classList.remove('snapping');
+    if (!b) return;
     if (d.moved) {
       const problem = moveBuilding(state, d.uid, b.x, b.y);
       if (problem) {
@@ -662,18 +695,33 @@ function bindObjectGestures() {
       // tapped a resident: empty the pool it stands in, then show the dragon
       if ((b.gold || 0) >= 1) collectFromHabitat(d.uid, false);
       selectDragon(d.tapDragon);
-    } else if (BUILDINGS[b.type].element) {
+    } else if (BUILDINGS[b.type]?.element) {
       collectFromHabitat(d.uid);
     } else {
       selectBuilding(d.uid);
     }
   };
 
-  viewport.addEventListener('pointerdown', onPointerDown, true);
-  viewport.addEventListener('lostpointercapture', () => setPanLocked(false), true);
-  viewport.addEventListener('pointermove', onPointerMove, true);
-  viewport.addEventListener('pointerup', onPointerUp, true);
-  viewport.addEventListener('pointercancel', onPointerUp, true);
+  const down = safe('drag-start', onPointerDown);
+  const move = safe('drag-move', onPointerMove);
+  const up = safe('drag-end', onPointerUp);
+
+  viewport.addEventListener('pointerdown', down, true);
+  // Window level: a finger that slides over the HUD, the dock or an open card
+  // must keep moving the building, and pointer capture is not reliable on iOS.
+  window.addEventListener('pointermove', move, true);
+  // A release that lands outside the island (or gets cancelled by iOS) still has
+  // to end the drag, or the camera stays locked and the island looks frozen.
+  window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', up, true);
+  window.addEventListener('blur', () => {
+    drag = null;
+    setPanLocked(false);
+  });
+  viewport.addEventListener('lostpointercapture', safe('drag-lost', () => {
+    drag = null;
+    setPanLocked(false);
+  }), true);
 }
 
 // ------------------------------------------------------------------ cards
@@ -703,9 +751,9 @@ function handleCardAction(act, e) {
 }
 
 function selectBuilding(uid) {
-  selectedUid = uid;
   const b = state.buildings.find((o) => o.uid === uid);
-  if (!b) return;
+  if (!b) { clearSelection(); return; }
+  selectedUid = uid;
   cardActions = {};
   if (b.type === 'nest') renderHatcheryCard(uid);
   else if (b.type === 'cave') renderCaveCard(uid);
@@ -1719,6 +1767,7 @@ function bindMisc() {
           ${fmt(state.gold)} gold · ${fmt(state.food)} food · ${fmt(state.gems || 0)} gems ·
           ${state.battles.wins} battle wins · ${cleared} trees cleared
         </p>
+        <p style="font-size:11px;color:#b08a4c">Build ${BUILD}${errors.length ? ` · ${errors.length} recent error${errors.length > 1 ? 's' : ''}` : ''}</p>
         <button class="btn-primary wide" id="set-close" style="margin-bottom:8px">Keep playing</button>
         <button class="btn-small danger" id="set-reset" style="width:100%">Start a new island</button>
       </div>`;
@@ -1728,10 +1777,10 @@ function bindMisc() {
       hooks.reset?.();
     };
   };
-  setInterval(() => {
+  setInterval(safe('ui-tick', () => {
     updateBubbles();
     tickBreedTimers();
-  }, 1000);
+  }), 1000);
 }
 
 let toastTimer = null;
