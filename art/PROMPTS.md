@@ -14,32 +14,32 @@ Framing rules that matter for every dragon: one dragon only, full body, standing
 
 ## The six new dragons
 
-**1. Steam Drake — fire + water**
+**1. Steam Dragon — fire + water**
 `dragon-steam-drake.png`
 
 > A single cartoon dragon character sprite matching the attached reference sheet exactly in art style. Full body, standing three-quarter view facing slightly left, chunky cute proportions, big head, big friendly eyes, small wings, stubby legs. Thick clean dark-brown outlines, flat cel-shaded coloring with simple two-tone shading, bright saturated colors. Element FIRE and WATER: a stout orange-red body with pale blue-white steam clouds rising off its back and curling from its nostrils, a misty pale-blue belly, two short curved horns, a small fan tail, relaxed happy grin. Isolated on a fully transparent background. One dragon only, centered, whole body visible with even margin, no ground, no shadow, no scenery, no text, no border. Avoid photorealism, soft airbrushed gradients, multiple dragons, cropped limbs.
 
-**2. Mist Wyrm — water + air**
+**2. Mist Dragon — water + air**
 `dragon-mist-wyrm.png`
 
 > A single cartoon dragon character sprite matching the attached reference sheet exactly in art style. Full body, standing three-quarter view facing slightly left, chunky cute proportions, big head, big friendly eyes, small wings, stubby legs. Thick clean dark-brown outlines, flat cel-shaded coloring with simple two-tone shading, bright saturated colors. Element WATER and AIR: a slender pale blue and white dragon with translucent fin-like wings, soft cloud wisps trailing from the tail tip and shoulders, a smooth rounded head with small swept-back fins instead of horns, calm sleepy smile. Isolated on a fully transparent background. One dragon only, centered, whole body visible with even margin, no ground, no shadow, no scenery, no text, no border. Avoid photorealism, soft airbrushed gradients, multiple dragons, cropped limbs.
 
-**3. Cinder Wyrm — fire + dark**
+**3. Cinder Dragon — fire + dark**
 `dragon-cinder-wyrm.png`
 
 > A single cartoon dragon character sprite matching the attached reference sheet exactly in art style. Full body, standing three-quarter view facing slightly left, chunky cute proportions, big head, big friendly eyes, small wings, stubby legs. Thick clean dark-brown outlines, flat cel-shaded coloring with simple two-tone shading, bright saturated colors. Element FIRE and DARK: a charcoal-black and deep plum dragon with glowing orange cracks running along its belly and the edges of its wings, small ember sparks drifting off the wing tips, two long backswept horns, a warm amber eye, sly confident grin. Friendly, not scary. Isolated on a fully transparent background. One dragon only, centered, whole body visible with even margin, no ground, no shadow, no scenery, no text, no border. Avoid photorealism, horror, gore, soft airbrushed gradients, multiple dragons, cropped limbs.
 
-**4. Bloom Drake — nature + light**
+**4. Bloom Dragon — nature + light**
 `dragon-bloom-drake.png`
 
 > A single cartoon dragon character sprite matching the attached reference sheet exactly in art style. Full body, standing three-quarter view facing slightly left, chunky cute proportions, big head, big friendly eyes, small wings, stubby legs. Thick clean dark-brown outlines, flat cel-shaded coloring with simple two-tone shading, bright saturated colors. Element NATURE and LIGHT: a soft green dragon with golden-yellow accents, a row of pink flower petals along its spine, leaf-shaped wings with a warm golden edge, a round flower bud at the tail tip, a faint golden glow around its head, gentle warm smile. Isolated on a fully transparent background. One dragon only, centered, whole body visible with even margin, no ground, no shadow, no scenery, no text, no border. Avoid photorealism, soft airbrushed gradients, multiple dragons, cropped limbs.
 
-**5. Gale Drake — air + light**
+**5. Gale Dragon — air + light**
 `dragon-gale-drake.png`
 
 > A single cartoon dragon character sprite matching the attached reference sheet exactly in art style. Full body, standing three-quarter view facing slightly left, chunky cute proportions, big head, big friendly eyes, small wings, stubby legs. Thick clean dark-brown outlines, flat cel-shaded coloring with simple two-tone shading, bright saturated colors. Element AIR and LIGHT: a slim pale gold and cream dragon with long feather-like wings, a single spiralled horn, faint glowing streaks trailing behind it, light sky-blue accents on the belly, bright excited expression. Isolated on a fully transparent background. One dragon only, centered, whole body visible with even margin, no ground, no shadow, no scenery, no text, no border. Avoid photorealism, soft airbrushed gradients, multiple dragons, cropped limbs.
 
-**6. Thornback — nature + dark**
+**6. Thorn Dragon — nature + dark**
 `dragon-thornback.png`
 
 > A single cartoon dragon character sprite matching the attached reference sheet exactly in art style. Full body, standing three-quarter view facing slightly left, chunky cute proportions, big head, big friendly eyes, small wings, stubby legs. Thick clean dark-brown outlines, flat cel-shaded coloring with simple two-tone shading, bright saturated colors. Element NATURE and DARK: a dark olive-green dragon with a row of curved bramble thorns down its back, a shadowy purple-grey belly, small red berries tucked in its neck frills, a grumpy but cute squint, stubby tail with a thorn cluster at the end. Isolated on a fully transparent background. One dragon only, centered, whole body visible with even margin, no ground, no shadow, no scenery, no text, no border. Avoid photorealism, horror, soft airbrushed gradients, multiple dragons, cropped limbs.

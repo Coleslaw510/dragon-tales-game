@@ -30,69 +30,69 @@ export const ELEMENT_ICON = {
 // ---------------------------------------------------------------- species
 export const SPECIES = {
   ember_drake: {
-    name: 'Ember Drake', elements: ['fire'], tier: 1,
+    name: 'Fire Dragon', elements: ['fire'], tier: 1,
     sprite: 'art/build/dragon-fire.png', egg: 'art/build/egg-fire.png',
     blurb: 'Hatches warm. Sleeps in the ash pits.', rate: 1,
   },
   tide_drake: {
-    name: 'Tide Drake', elements: ['water'], tier: 1,
+    name: 'Water Dragon', elements: ['water'], tier: 1,
     sprite: 'art/build/dragon-water.png', egg: 'art/build/egg-fire.png', tint: 'hue-rotate(168deg) saturate(1.35)',
     blurb: 'Counts raindrops on the pond. All of them.', rate: 1,
   },
   verdant_wyrm: {
-    name: 'Verdant Wyrm', elements: ['nature'], tier: 1,
+    name: 'Nature Dragon', elements: ['nature'], tier: 1,
     sprite: 'art/build/dragon-nature.png', egg: 'art/build/egg-nature.png',
     blurb: 'Grows a new leaf for every friend it makes.', rate: 1,
   },
   sky_drake: {
-    name: 'Sky Drake', elements: ['air'], tier: 1,
+    name: 'Air Dragon', elements: ['air'], tier: 1,
     sprite: 'art/build/dragon-air.png', egg: 'art/build/egg-fire.png', tint: 'hue-rotate(150deg) saturate(1.1) brightness(1.12)',
     blurb: 'Never lands on the same rock twice.', rate: 1,
   },
   sunscale: {
-    name: 'Sunscale', elements: ['light'], tier: 2,
+    name: 'Light Dragon', elements: ['light'], tier: 2,
     sprite: 'art/build/dragon-light.png', egg: 'art/build/egg-fire.png', tint: 'saturate(1.5) brightness(1.08)',
     blurb: 'The island gets brighter wherever it stands.', rate: 2.2,
   },
   shadow_drake: {
-    name: 'Shadow Drake', elements: ['dark'], tier: 2,
+    name: 'Dark Dragon', elements: ['dark'], tier: 2,
     sprite: 'art/build/dragon-dark.png', egg: 'art/build/egg-fire.png', tint: 'hue-rotate(238deg) saturate(1.05)',
     blurb: 'Polite. Arrives without a sound and leaves the same way.', rate: 2.2,
   },
 
   // ---- hybrids. Art not drawn yet; the game falls back to a silhouette.
   steam_drake: {
-    name: 'Steam Drake', elements: ['fire', 'water'], tier: 2,
+    name: 'Steam Dragon', elements: ['fire', 'water'], tier: 2,
     sprite: 'art/build/dragon-steam-drake.png', egg: 'art/build/egg-fire.png',
     tint: 'hue-rotate(120deg) saturate(0.8) brightness(1.15)',
     blurb: 'Sleeps in the hot springs. Fogs up the whole habitat.', rate: 1.8,
   },
   mist_wyrm: {
-    name: 'Mist Wyrm', elements: ['water', 'air'], tier: 2,
+    name: 'Mist Dragon', elements: ['water', 'air'], tier: 2,
     sprite: 'art/build/dragon-mist-wyrm.png', egg: 'art/build/egg-fire.png',
     tint: 'hue-rotate(190deg) saturate(0.7) brightness(1.2)',
     blurb: 'Half dragon, half weather. Drifts in around dawn.', rate: 1.8,
   },
   cinder_wyrm: {
-    name: 'Cinder Wyrm', elements: ['fire', 'dark'], tier: 2,
+    name: 'Cinder Dragon', elements: ['fire', 'dark'], tier: 2,
     sprite: 'art/build/dragon-cinder-wyrm.png', egg: 'art/build/egg-fire.png',
     tint: 'hue-rotate(300deg) saturate(1.2)',
     blurb: 'Leaves a warm ash footprint wherever it lands.', rate: 2,
   },
   bloom_drake: {
-    name: 'Bloom Drake', elements: ['nature', 'light'], tier: 2,
+    name: 'Bloom Dragon', elements: ['nature', 'light'], tier: 2,
     sprite: 'art/build/dragon-bloom-drake.png', egg: 'art/build/egg-nature.png',
     tint: 'saturate(1.3) brightness(1.1)',
     blurb: 'Flowers open when it walks past. It takes the long way.', rate: 2,
   },
   gale_drake: {
-    name: 'Gale Drake', elements: ['air', 'light'], tier: 1,
+    name: 'Gale Dragon', elements: ['air', 'light'], tier: 1,
     sprite: 'art/build/dragon-gale-drake.png', egg: 'art/build/egg-fire.png',
     tint: 'hue-rotate(140deg) saturate(0.6) brightness(1.25)',
     blurb: 'Fast enough that the island feels quiet when it rests.', rate: 1.2,
   },
   thornback: {
-    name: 'Thornback', elements: ['nature', 'dark'], tier: 2,
+    name: 'Thorn Dragon', elements: ['nature', 'dark'], tier: 2,
     sprite: 'art/build/dragon-thornback.png', egg: 'art/build/egg-nature.png',
     tint: 'hue-rotate(260deg) saturate(0.9)',
     blurb: 'Grumpy, prickly, and secretly fond of the pond.', rate: 2,
