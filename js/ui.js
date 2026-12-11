@@ -2,7 +2,7 @@
 
 import {
   SPECIES, BUILDINGS, CROPS, ELEMENTS, ELEMENT_ORDER, ELEMENT_ICON, CONFIG,
-  ISLANDS, ISLAND_W, BUILD_BOUNDS, TREE, RARITY, GRID,
+  ISLANDS, ISLAND_W, BUILD_BOUNDS, TREE, RARITY, GRID, boundsFor,
 } from './data.js';
 import {
   collectHabitat, collectAll, pendingTotal, addBuilding, moveBuilding, removeBuilding,
@@ -15,6 +15,7 @@ import {
 import {
   camera, screenToWorld, setPanLocked, centerOn,
 } from './world.js';
+import { art } from './art.js';
 
 const $ = (sel) => document.querySelector(sel);
 const el = {};
@@ -50,10 +51,11 @@ function rarityTag(rarity) {
 }
 
 // Art-less species get a tinted placeholder instead of a 404.
-function dragonImg(def, cls = '') {
-  if (def.sprite) return `<img class="${cls}" src="${def.sprite}" alt="">`;
+function dragonImg(def, cls = '', lazy = false) {
+  const extra = lazy ? ' loading="lazy" decoding="async"' : '';
+  if (def.sprite) return `<img class="${cls}" src="${def.sprite}" alt=""${extra}>`;
   const hue = ELEMENTS[def.elements[0]].hue;
-  return `<img class="${cls} is-tinted" src="${PLACEHOLDER}"
+  return `<img class="${cls} is-tinted" src="${PLACEHOLDER}"${extra}
     style="filter:sepia(1) saturate(2.4) hue-rotate(${hue}deg) brightness(1.04)" alt="">`;
 }
 
@@ -98,12 +100,17 @@ export function initUI(theState, theHooks) {
 }
 
 function renderIslands() {
-  el.islands.innerHTML = ISLANDS.map((is) => `
+  const home = art('terrain', 'art/build/terrain.jpg');
+  const wild = art('island-plate-wild', home);
+  el.islands.innerHTML = ISLANDS.map((is) => {
+    const b = boundsFor(is);
+    return `
     <div class="island-plate${is.wild ? ' wild' : ''}" style="left:${is.x}px">
-      <img src="art/build/terrain.jpg" alt="" draggable="false">
-      <div class="island-grid" style="left:${BUILD_BOUNDS.x1}px;top:${BUILD_BOUNDS.y1}px;
-        width:${BUILD_BOUNDS.x2 - BUILD_BOUNDS.x1}px;height:${BUILD_BOUNDS.y2 - BUILD_BOUNDS.y1}px"></div>
-    </div>`).join('');
+      <img src="${is.wild ? wild : home}" alt="" draggable="false">
+      <div class="island-grid" style="left:${b.x1}px;top:${b.y1}px;
+        width:${b.x2 - b.x1}px;height:${b.y2 - b.y1}px"></div>
+    </div>`;
+  }).join('');
 }
 
 // ------------------------------------------------------------------ HUD
@@ -137,7 +144,8 @@ function bindIslandBar() {
     if (!is) return;
     closeSheet();
     clearSelection();
-    centerOn(is.x + ISLAND_W / 2, 1120, Math.max(camera.scale, camera.fitScale * 1.35), true);
+    const b = boundsFor(is);
+    centerOn(is.x + ISLAND_W / 2, (b.y1 + b.y2) / 2 - 40, Math.max(camera.scale, camera.fitScale * 1.35), true);
   });
 }
 
@@ -215,6 +223,7 @@ export function renderObjects() {
     }
     node.style.left = `${t.x}px`;
     node.style.top = `${t.y}px`;
+    node.style.width = `${Math.round(150 * (t.s || 1))}px`;
     node.style.zIndex = String(Math.round(t.y));
     node.classList.toggle('is-selected', selectedUid === t.uid);
   }
@@ -378,22 +387,44 @@ function bindObjectGestures() {
       clearSelection();
       return;
     }
-    const target = buildingEl ?? dragonEl ?? treeEl;
+    // Pressing a resident is pressing its habitat: the building drags, and a
+    // tap without movement opens the dragon's card.
+    let kind = 'tree';
+    let uid = (buildingEl ?? dragonEl ?? treeEl).dataset.uid;
+    let node = buildingEl ?? dragonEl ?? treeEl;
+    let tapDragon = null;
+    if (buildingEl) {
+      kind = 'building';
+    } else if (dragonEl) {
+      const dragon = state.dragons.find((x) => x.uid === uid);
+      const homeEl = dragon?.home
+        ? el.objects.querySelector(`.building[data-uid="${dragon.home}"]`) : null;
+      if (homeEl) {
+        kind = 'building';
+        uid = dragon.home;
+        node = homeEl;
+        tapDragon = dragon.uid;
+      } else {
+        kind = 'dragon';
+      }
+    }
+
     drag = {
-      uid: target.dataset.uid,
-      node: target,
-      kind: buildingEl ? 'building' : dragonEl ? 'dragon' : 'tree',
+      uid,
+      node,
+      kind,
+      tapDragon,
       startX: e.clientX,
       startY: e.clientY,
       moved: false,
       origin: null,
     };
-    if (buildingEl) {
-      const b = state.buildings.find((o) => o.uid === drag.uid);
+    if (kind === 'building') {
+      const b = state.buildings.find((o) => o.uid === uid);
       drag.origin = { x: b.x, y: b.y };
-      target.style.transition = 'none';
+      node.style.transition = 'none';
       setPanLocked(true);
-      target.setPointerCapture?.(e.pointerId);
+      node.setPointerCapture?.(e.pointerId);
     }
   };
 
@@ -459,6 +490,10 @@ function bindObjectGestures() {
       d.node.style.transition = '';
       renderObjects();
       hooks.save?.();
+    } else if (d.tapDragon) {
+      // tapped a resident: empty the pool it stands in, then show the dragon
+      if ((b.gold || 0) >= 1) collectFromHabitat(d.uid, false);
+      selectDragon(d.tapDragon);
     } else if (BUILDINGS[b.type].element) {
       collectFromHabitat(d.uid);
     } else {
@@ -899,10 +934,10 @@ function bindBuildScreen() {
 function viewCenterSpot() {
   const rect = $('#viewport').getBoundingClientRect();
   const center = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
-  const mid = BUILD_BOUNDS;
   const island = islandAt(center.x) || ISLANDS
     .map((is) => ({ is, d: Math.abs(is.x + ISLAND_W / 2 - center.x) }))
     .sort((a, b) => a.d - b.d)[0].is;
+  const mid = boundsFor(island);
   return {
     x: snapX(Math.min(Math.max(center.x, island.x + mid.x1), island.x + mid.x2)),
     y: snapY(Math.min(Math.max(center.y, mid.y1), mid.y2)),
@@ -1045,8 +1080,8 @@ export function renderBreed() {
     ? preview.map((p) => {
       const known = !!state.codex[p.species];
       const def = SPECIES[p.species];
-      return `<div class="possible-card ${known ? '' : 'locked'}" style="${known ? '' : ''}">
-        ${dragonImg(def)}
+      return `<div class="possible-card ${known ? '' : 'locked'}">
+        ${dragonImg(def, '', true)}
         <span class="pc-name">${known ? def.name : '???'}</span>
         <span class="pc-chance">${Math.round(p.chance * 100)}%</span>
         ${rarityTag(def.rarity)}
@@ -1093,7 +1128,7 @@ function openParentSheet(slot) {
     const picked = (slot === 'a' ? selA : selB) === id;
     const count = state.dragons.filter((d) => d.species === id).length;
     return `<div class="sheet-item ${picked ? 'picked' : ''}" data-pick="${id}">
-      ${dragonImg(def)}
+      ${dragonImg(def, '', true)}
       <span class="si-name">${def.name}${count > 1 ? ` ×${count}` : ''}</span>
       <span class="si-lv">${def.elements.map((e) => ELEMENTS[e].name).join(' · ')}</span>
     </div>`;
@@ -1162,7 +1197,7 @@ export function renderCodex() {
   $('#codex-grid').innerHTML = list.map(([id, def]) => {
     const known = !!state.codex[id];
     return `<div class="codex-card ${known ? '' : 'locked'}">
-      ${dragonImg(def)}
+      ${dragonImg(def, '', true)}
       <span class="cc-name">${known ? def.name : '???'}</span>
       <span class="cc-els">${def.elements.map((e) => badge(e)).join('')}</span>
       <span class="cc-rar" style="color:${RARITY[def.rarity].deep}">${def.rarity}</span>

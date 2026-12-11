@@ -2,10 +2,11 @@
 
 import {
   SPECIES, BUILDINGS, CROPS, CONFIG, GRID, STARTERS, BUILD_BOUNDS, ISLANDS,
-  ISLAND_W, TREE, RARITY,
+  ISLAND_W, TREE, RARITY, boundsFor,
 } from './data.js';
 
 const SAVE_KEY = 'dragontales.save.v5';
+const ART_VERSION = 2;
 let uidCounter = 1;
 const nextUid = () => `o${uidCounter++}`;
 
@@ -29,19 +30,27 @@ export function treesOnIsland(state, islandId) {
   return state.trees.filter((t) => t.island === islandId);
 }
 
+// Trees grow on the grassy part of a wild island, loosely gridded so a cleared
+// patch actually opens something up.
 function makeTrees(island) {
   const islandId = island.id;
   const out = [];
-  const cols = 6;
+  const cols = 5;
   const rows = Math.ceil(CONFIG.treesPerWildIsland / cols);
-  const spanX = BUILD_BOUNDS.x2 - BUILD_BOUNDS.x1;
-  const spanY = BUILD_BOUNDS.y2 - BUILD_BOUNDS.y1;
+  const b = boundsFor(island);
+  const top = b.y1 + 30;
+  const bottom = b.y2 - 60;
+  const spanX = b.x2 - b.x1;
+  const spanY = bottom - top;
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
       if (out.length >= CONFIG.treesPerWildIsland) break;
-      const x = island.x + BUILD_BOUNDS.x1 + (spanX * (c + 0.5)) / cols + rand(-28, 28);
-      const y = BUILD_BOUNDS.y1 + (spanY * (r + 0.5)) / rows + rand(-24, 24);
-      out.push({ uid: nextUid(), island: islandId, x: Math.round(x), y: Math.round(y) });
+      const x = island.x + b.x1 + 60 + (spanX - 120) * ((c + 0.5) / cols) + rand(-45, 45);
+      const y = top + spanY * ((r + 0.5) / rows) + rand(-40, 40);
+      out.push({
+        uid: nextUid(), island: islandId, x: Math.round(x), y: Math.round(y),
+        s: +(0.82 + Math.random() * 0.36).toFixed(2),
+      });
     }
   }
   return out;
@@ -64,6 +73,7 @@ export function newGame() {
     hatched: 0,
     cleared: 0,
     lastTick: Date.now(),
+    artV: ART_VERSION,
     tutorial: { collected: false, built: false, bred: false },
   };
 }
@@ -90,6 +100,19 @@ export function loadGame() {
     for (const b of merged.buildings) {
       if (BUILDINGS[b.type]?.element && typeof b.gold !== 'number') b.gold = 0;
       if (BUILDINGS[b.type]?.farm && b.crop === undefined) b.crop = null;
+    }
+    // v2.1 moved the wild islands onto their own jungle plate. Regrow the trees
+    // on any wild island nobody has built on yet; leave built ones alone.
+    if (merged.artV !== ART_VERSION) {
+      const built = new Set(merged.buildings
+        .map((b) => islandAt(b.x))
+        .filter((is) => is && is.wild)
+        .map((is) => is.id));
+      merged.trees = merged.trees.filter((t) => built.has(t.island));
+      for (const is of ISLANDS) {
+        if (is.wild && !built.has(is.id)) merged.trees.push(...makeTrees(is));
+      }
+      merged.artV = ART_VERSION;
     }
     return merged;
   } catch {
@@ -250,9 +273,9 @@ function tooClose(state, x, y, r, ignoreUid) {
 export function inBounds(x, y) {
   const island = islandAt(x);
   if (!island) return false;
+  const b = boundsFor(island);
   const lx = x - island.x;
-  return lx >= BUILD_BOUNDS.x1 && lx <= BUILD_BOUNDS.x2
-    && y >= BUILD_BOUNDS.y1 && y <= BUILD_BOUNDS.y2;
+  return lx >= b.x1 && lx <= b.x2 && y >= b.y1 && y <= b.y2;
 }
 
 export function placementProblem(state, type, x, y, ignoreUid = null) {

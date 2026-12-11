@@ -1,40 +1,70 @@
-"""Trim transparent margins, downscale, and compress every sprite for mobile."""
+"""Build the phone-sized art the game actually loads.
+
+The PNGs in art/build/ are the source of truth (as delivered by the art AI).
+This writes a .webp next to each one, resized to what the game needs on a 3x
+screen, and resizes the island plates. Nothing is trimmed: the transparent
+padding is what keeps buildings anchored on their base line.
+"""
 from PIL import Image
-import os
 import glob
+import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, "art", "build")
-os.makedirs(OUT, exist_ok=True)
+BUILD = os.path.join(ROOT, "art", "build")
+
+# max canvas side in pixels, by file prefix
+SIZES = [
+    ("habitat-", 470),
+    ("building-", 470),
+    ("nest", 470),
+    ("tree", 380),
+    ("egg-", 200),
+    ("dragon-", 360),
+]
+
+QUALITY = 82
 
 
-def trim_and_fit(src, dst, max_side, pad=8):
+def target_side(name):
+    for prefix, side in SIZES:
+        if name.startswith(prefix):
+            return side
+    return 360
+
+
+def convert(src):
+    name = os.path.basename(src)
+    dst = os.path.splitext(src)[0] + ".webp"
     im = Image.open(src).convert("RGBA")
-    alpha_bbox = im.split()[3].getbbox()
-    if alpha_bbox:
-        im = im.crop(alpha_bbox)
-    w, h = im.size
-    scale = (max_side - pad * 2) / max(w, h)
-    im = im.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.LANCZOS)
-    # pad back so nothing clips at the edges
-    canvas = Image.new("RGBA", (im.size[0] + pad * 2, im.size[1] + pad * 2), (0, 0, 0, 0))
-    canvas.paste(im, (pad, pad), im)
-    canvas.save(dst, optimize=True)
-    return canvas.size, os.path.getsize(dst)
+    side = target_side(name)
+    if max(im.size) > side:
+        scale = side / max(im.size)
+        im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
+    im.save(dst, "WEBP", quality=QUALITY, method=6)
+    return os.path.getsize(src), os.path.getsize(dst)
 
 
-for src in sorted(glob.glob(os.path.join(ROOT, "art", "sprites", "*.png"))):
-    name = os.path.basename(src)
-    size, b = trim_and_fit(src, os.path.join(OUT, name), 400)
-    print(f"{name:24s} {size}  {b // 1024}KB")
+def plate(name, size=(1600, 2844)):
+    src = os.path.join(BUILD, name)
+    im = Image.open(src).convert("RGB")
+    if im.size != size:
+        im = im.resize(size, Image.LANCZOS)
+    im.save(src, quality=84, optimize=True, progressive=True)
+    webp = os.path.splitext(src)[0] + ".webp"
+    im.save(webp, "WEBP", quality=80, method=6)
+    return os.path.getsize(src), os.path.getsize(webp)
 
-for src in sorted(glob.glob(os.path.join(ROOT, "art", "buildings", "*.png"))):
-    name = os.path.basename(src)
-    size, b = trim_and_fit(src, os.path.join(OUT, name), 470)
-    print(f"{name:24s} {size}  {b // 1024}KB")
 
-terrain = Image.open(os.path.join(ROOT, "art", "terrain.png")).convert("RGB")
-terrain = terrain.resize((1600, int(1600 * terrain.size[1] / terrain.size[0])), Image.LANCZOS)
-dst = os.path.join(OUT, "terrain.jpg")
-terrain.save(dst, quality=86, optimize=True, progressive=True)
-print(f"{'terrain.jpg':24s} {terrain.size}  {os.path.getsize(dst) // 1024}KB")
+total_src = total_dst = 0
+files = sorted(glob.glob(os.path.join(BUILD, "*.png")))
+for src in files:
+    a, b = convert(src)
+    total_src += a
+    total_dst += b
+print(f"{len(files)} sprites: {total_src / 1e6:.1f} MB png -> {total_dst / 1e6:.1f} MB webp")
+
+for name in ("island-plate-wild.jpg", "island-plate.jpg"):
+    p = os.path.join(BUILD, name)
+    if os.path.exists(p):
+        jpg, web = plate(name)
+        print(f"{name}: {jpg / 1e6:.2f} MB jpg -> {web / 1e6:.2f} MB webp")

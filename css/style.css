@@ -79,14 +79,7 @@ html, body {
   pointer-events: none;
   -webkit-user-drag: none;
 }
-.island-plate.wild img { filter: saturate(0.82) brightness(0.94); }
-.island-plate.wild::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 50% 55%, rgba(24, 74, 24, 0) 35%, rgba(20, 62, 22, 0.28) 100%);
-}
+
 .island-grid {
   position: absolute;
   pointer-events: none;

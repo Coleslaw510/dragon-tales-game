@@ -1,5 +1,7 @@
 // Dragon Tales — content. Authored data, no logic.
 
+import { art } from './art.js';
+
 // ------------------------------------------------------------------ world
 // Three islands side by side. Each plate is 1600 x 2844; the gap is sky.
 export const ISLAND_W = 1600;
@@ -17,12 +19,16 @@ export const WORLD = {
   height: ISLAND_H,
 };
 
-// Buildable grass on one island, in island-local pixels.
+// Buildable grass on one island, in island-local pixels. The wild plate is
+// drawn with a jungle canopy across its top half, so its open grass sits lower.
 export const GRID = { x: 80, y: 70 };
 export const BUILD_BOUNDS = { x1: 175, y1: 445, x2: 1430, y2: 1775 };
+export const WILD_BOUNDS = { x1: 175, y1: 1620, x2: 1430, y2: 2260 };
+
+export const boundsFor = (island) => (island && island.wild ? WILD_BOUNDS : BUILD_BOUNDS);
 
 // Trees block building on the wild islands until you pay to clear them.
-export const TREE = { cost: 150, r: 72, sprite: 'art/build/tree.png' };
+export const TREE = { cost: 150, r: 72, sprite: art('tree-blocker', 'art/build/tree.png') };
 
 // ------------------------------------------------------------------ elements
 // The ten base elements. Hues are used to tint art-less dragons and eggs.
@@ -76,18 +82,23 @@ const LEGENDARY_PAIRS = new Set([
 
 // ------------------------------------------------------------------ species
 // Base dragons: named after their element, nothing else.
+// Sprites are looked up by file name in art/build, so new art needs no code
+// change: drop dragon-earth.webp in and it appears. Plant is drawn from the
+// original nature dragon.
 const BASE = {
-  fire: { sprite: 'art/build/dragon-fire.png', egg: 'art/build/egg-fire.png', rate: 1.0, blurb: 'Hatches warm. Sleeps in the ash pits.' },
-  water: { sprite: 'art/build/dragon-water.png', egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(168deg) saturate(1.35)', rate: 1.0, blurb: 'Counts raindrops on the pond. All of them.' },
-  earth: { sprite: null, egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(20deg) saturate(0.75) brightness(0.9)', rate: 1.1, blurb: 'Sits very still. Occasionally grows a hill.' },
-  air: { sprite: 'art/build/dragon-air.png', egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(150deg) saturate(1.1) brightness(1.12)', rate: 1.0, blurb: 'Never lands on the same rock twice.' },
-  lightning: { sprite: null, egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(48deg) saturate(2) brightness(1.15)', rate: 1.3, blurb: 'Hums faintly. Do not hold the egg.' },
-  plant: { sprite: 'art/build/dragon-nature.png', egg: 'art/build/egg-nature.png', rate: 1.0, blurb: 'Grows a new leaf for every friend it makes.' },
-  ice: { sprite: null, egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(180deg) saturate(0.6) brightness(1.2)', rate: 1.2, blurb: 'Keeps the habitat pleasantly chilly.' },
-  light: { sprite: 'art/build/dragon-light.png', egg: 'art/build/egg-fire.png', eggTint: 'saturate(1.5) brightness(1.08)', rate: 1.4, blurb: 'The island gets brighter wherever it stands.' },
-  metal: { sprite: null, egg: 'art/build/egg-fire.png', eggTint: 'saturate(0.15) brightness(1.05)', rate: 1.3, blurb: 'Clanks when happy. Clanks when sad.' },
-  star: { sprite: null, egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(260deg) saturate(1.3)', rate: 1.6, blurb: 'Arrives at night, leaves before breakfast.' },
+  fire: { artKey: 'dragon-fire', egg: 'art/build/egg-fire.png', rate: 1.0, blurb: 'Hatches warm. Sleeps in the ash pits.' },
+  water: { artKey: 'dragon-water', egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(168deg) saturate(1.35)', rate: 1.0, blurb: 'Counts raindrops on the pond. All of them.' },
+  earth: { artKey: 'dragon-earth', egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(20deg) saturate(0.75) brightness(0.9)', rate: 1.1, blurb: 'Sits very still. Occasionally grows a hill.' },
+  air: { artKey: 'dragon-air', egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(150deg) saturate(1.1) brightness(1.12)', rate: 1.0, blurb: 'Never lands on the same rock twice.' },
+  lightning: { artKey: 'dragon-lightning', egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(48deg) saturate(2) brightness(1.15)', rate: 1.3, blurb: 'Hums faintly. Do not hold the egg.' },
+  plant: { artKey: 'dragon-plant', altKey: 'dragon-nature', egg: 'art/build/egg-nature.png', rate: 1.0, blurb: 'Grows a new leaf for every friend it makes.' },
+  ice: { artKey: 'dragon-ice', egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(180deg) saturate(0.6) brightness(1.2)', rate: 1.2, blurb: 'Keeps the habitat pleasantly chilly.' },
+  light: { artKey: 'dragon-light', egg: 'art/build/egg-fire.png', eggTint: 'saturate(1.5) brightness(1.08)', rate: 1.4, blurb: 'The island gets brighter wherever it stands.' },
+  metal: { artKey: 'dragon-metal', egg: 'art/build/egg-fire.png', eggTint: 'saturate(0.15) brightness(1.05)', rate: 1.3, blurb: 'Clanks when happy. Clanks when sad.' },
+  star: { artKey: 'dragon-star', egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(260deg) saturate(1.3)', rate: 1.6, blurb: 'Arrives at night, leaves before breakfast.' },
 };
+
+const baseSprite = (el) => art(BASE[el].artKey, art(BASE[el].altKey, null));
 
 // Combo art that already exists, keyed by "a+b" of the rare variant.
 const COMBO_ART = {
@@ -118,9 +129,9 @@ function buildSpecies() {
       elements: [el],
       rarity: 'Common',
       tier: 1,
-      sprite: b.sprite,
-      egg: b.egg,
-      eggTint: b.eggTint || null,
+      sprite: baseSprite(el),
+      egg: art(`egg-${el}`, b.egg),
+      eggTint: art(`egg-${el}`) ? null : (b.eggTint || null),
       rate: b.rate,
       eggCost: 100 + ELEMENT_ORDER.indexOf(el) * 15,
       blurb: b.blurb,
@@ -135,14 +146,15 @@ function buildSpecies() {
       const key = pairKey(a, b);
       const baseRate = (BASE[a].rate + BASE[b].rate) / 2;
       const label = `${ELEMENTS[a].name} + ${ELEMENTS[b].name}`;
-      const art = COMBO_ART[key] || null;
+      const rareArt = art(`dragon-${a}-${b}-r`, COMBO_ART[key] || null);
+      const epicArt = art(`dragon-${a}-${b}-e`, null);
 
       out[`${a}-${b}-r`] = {
         name: `${label} Dragon`,
         elements: [a, b],
         rarity: 'Rare',
         tier: 2,
-        sprite: art,
+        sprite: rareArt,
         egg: BASE[a].egg,
         eggTint: BASE[a].eggTint,
         rate: +(baseRate * 1.6).toFixed(2),
@@ -153,7 +165,7 @@ function buildSpecies() {
         elements: [a, b],
         rarity: LEGENDARY_PAIRS.has(key) ? 'Legendary' : 'Epic',
         tier: 3,
-        sprite: null,
+        sprite: epicArt,
         egg: BASE[a].egg,
         eggTint: BASE[a].eggTint,
         rate: +(baseRate * 2.4).toFixed(2),
@@ -174,8 +186,8 @@ export const STARTERS = ['fire', 'plant'];
 // only dragons do, and their gold pools in the habitat they live in.
 const HABITAT = (element, cost, sprite, tint) => ({
   name: `${ELEMENTS[element].name} Habitat`,
-  sprite,
-  tint: tint || null,
+  sprite: art(`habitat-${element}`, sprite),
+  tint: art(`habitat-${element}`) ? null : (tint || null),
   cost,
   element,
   w: 250,
@@ -242,5 +254,5 @@ export const CONFIG = {
   maxLevel: 20,
   levelRateStep: 0.12,
   levelCapStep: 0.08,
-  treesPerWildIsland: 40,
+  treesPerWildIsland: 24,
 };

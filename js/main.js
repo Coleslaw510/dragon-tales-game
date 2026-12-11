@@ -3,6 +3,7 @@
 import { SPECIES, BUILDINGS, CONFIG, WORLD, ISLANDS, ISLAND_W } from './data.js';
 import { loadGame, saveGame, wipeSave, tick, newGame, assignHomes } from './state.js';
 import { initCamera, attachGestures, camera, recalcLimits, centerOn } from './world.js';
+import { art } from './art.js';
 import * as ui from './ui.js';
 
 const viewport = document.querySelector('#viewport');
@@ -50,11 +51,19 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => saveGame(state));
 
-// preload art so nothing pops in mid-session (nulls = not drawn yet)
+// Preload only what can appear on screen right now: buildings, the plates and
+// the dragons you own. The codex lazy-loads the other ninety-odd sprites.
 (function preload() {
   const urls = new Set();
-  for (const d of Object.values(SPECIES)) { urls.add(d.sprite); urls.add(d.egg); }
   for (const b of Object.values(BUILDINGS)) urls.add(b.sprite);
+  urls.add(art('terrain'));
+  urls.add(art('island-plate-wild'));
+  for (const d of [...state.dragons, ...state.pending]) {
+    const def = SPECIES[d.species];
+    if (!def) continue;
+    urls.add(def.sprite);
+    urls.add(def.egg);
+  }
   for (const url of urls) {
     if (!url) continue;
     const img = new Image();

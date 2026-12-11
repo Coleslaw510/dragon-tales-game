@@ -14,9 +14,9 @@ after their type only — "Metal Dragon", "Light Dragon", "Fire + Water Dragon".
 variant and an Epic (or Legendary) variant. Breeding two dragons gives the union of their elements, so
 fire + fire returns the Fire Dragon, while fire + water can only ever produce a Fire + Water dragon.
 
-**Three islands.** Home Island plus Wildwood and Tangleroot, a swipe apart. The wild islands are
-covered in palm thickets (40 per island) that block building until you pay 150 gold to clear a patch.
-Use the island chips under the title to jump between them.
+**Three islands.** Home Island plus Wildwood and Tangleroot, a swipe apart. The wild islands have
+their own jungle plate, 24 palm thickets each, and their own buildable band lower down the island;
+clearing a thicket costs 150 gold. Use the island chips under the title to jump between them.
 
 **Gold comes from habitats.** A habitat holds gold for the dragons living in it: base 200, plus 12 per
 resident level. A coin bubble appears once it is half full, and tapping the habitat collects it. No
@@ -60,6 +60,7 @@ Screen for a full-screen app.
 index.html          markup for the islands, HUD, dock and the three screens
 css/style.css       all UI styling; no baked UI art
 js/data.js          content: elements, 100 species, buildings, crops, islands, trees, tuning
+js/art.js           generated sprite map (art/build file name -> path)
 js/state.js         save/load (localStorage key dragontales.save.v5), economy, homes, breeding, farms
 js/ui.js            rendering, cards, sheets, screens, gestures
 js/world.js         camera: pan, pinch, wheel, double-tap zoom, screen/world conversion
@@ -68,14 +69,21 @@ art/build/          sprites (dragons, habitats, buildings, eggs, terrain, trees)
 art/PROMPTS-v2.md   prompts for the art AI — current
 art/PROMPTS.md      prompts for the art AI — v1, superseded
 make-prompts.mjs    regenerates art/PROMPTS-v2.md from js/data.js so file names always match
+tools/              art optimizer, art map builder, Playwright smoke tests
 ```
 
-## Art status
+## Art pipeline
 
 Art arrives from an outside AI using the prompts in `art/PROMPTS-v2.md`; nothing in this repo is
-generated. Missing sprites fall back to a tinted placeholder, so the game always runs. Habitats for
-earth, lightning, ice and metal currently reuse another plate with a CSS colour filter until real art
-arrives.
+generated. All 100 dragons, all 10 habitats, the tree blocker and the wild island plate are in.
+
+- Drop the delivered PNG into `art/build/` with the name the prompt asked for.
+- `python3 tools/optimize_art.py` writes the `.webp` the game loads (max 360 px dragons, 470 px
+  buildings, 200 px eggs, plates at 1600 × 2844). The PNG stays as the source of truth.
+- `node tools/make-art-map.mjs` regenerates `js/art.js`, the file-name → sprite map.
+
+`js/data.js` looks every sprite up through that map, so a missing file falls back (tinted placeholder,
+or the older art) instead of a 404. A cold load is about 1.8 MB; the codex lazy-loads the rest.
 
 ## Adding a dragon
 
