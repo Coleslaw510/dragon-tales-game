@@ -4,6 +4,9 @@
 export const WORLD = { width: 1200, height: 2133 };
 
 // Grass the player can build on, in world pixels.
+// Buildings snap to this grid, which keeps the island tidy.
+export const GRID = { x: 80, y: 70 };
+
 export const BUILD_BOUNDS = { x1: 130, y1: 330, x2: 1075, y2: 1330 };
 
 export const ELEMENTS = {
@@ -146,35 +149,16 @@ export const BUILDINGS = {
   },
 };
 
-// ---------------------------------------------------------------- breeding
-// Key is the two parent elements, sorted, joined with "+".
-export const BREEDING_RULES = {
-  // one element each
-  'fire+nature': ['sunscale'],
-  'air+fire': ['sunscale'],
-  'fire+light': ['sunscale'],
-  'fire+water': ['steam_drake', 'shadow_drake'],
-  'dark+water': ['shadow_drake'],
-  'air+water': ['mist_wyrm', 'shadow_drake'],
-  'dark+light': ['shadow_drake', 'sunscale'],
-  'nature+water': ['bloom_drake'],
-  // hybrids open up the deeper pairings
-  'dark+fire': ['cinder_wyrm'],
-  'light+nature': ['bloom_drake'],
-  'air+light': ['gale_drake'],
-  'dark+nature': ['thornback'],
-  'air+fire+water': ['mist_wyrm'],
-  'fire+water+light': ['steam_drake', 'sunscale'],
-};
+
 
 export const CONFIG = {
   goldPerSecondPerRate: 0.5,
   goldCapPerDragon: 55,
   breedSeconds: 25,
+  eggSeconds: 20,
+  eggCost: 110,
   tickMs: 400,
-  commonWeight: 3,
-  rareWeight: 2,
   pityBreeds: 4,
-  startGold: 900,
+  startGold: 700,
   refundPct: 0.5,
 };

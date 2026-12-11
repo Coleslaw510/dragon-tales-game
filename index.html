@@ -20,6 +20,7 @@
   <div id="viewport">
     <div id="world">
       <img id="terrain" src="art/build/terrain.jpg" alt="" draggable="false">
+      <div id="grid"></div>
       <div id="objects"></div>
       <div id="ghost" hidden></div>
     </div>
@@ -49,6 +50,7 @@
       <span>Build</span>
       <button class="tray-close" id="tray-close">Done</button>
     </div>
+    <p class="tray-note" id="tray-note" hidden></p>
     <div class="tray-rail" id="tray-rail"></div>
   </div>
 
@@ -64,6 +66,7 @@
     <button class="tab" data-tab="build">
       <svg viewBox="0 0 24 24"><path d="M4 20V10l8-6 8 6v10h-6v-6h-4v6H4z"/></svg>
       <span>Build</span>
+      <i class="tab-dot" id="build-dot" hidden></i>
     </button>
     <button class="tab" data-tab="nest">
       <svg viewBox="0 0 24 24"><path d="M12 2c3.3 0 6 4 6 8.5S15.3 22 12 22s-6-7-6-11.5S8.7 2 12 2z"/></svg>

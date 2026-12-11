@@ -1,15 +1,19 @@
 // Dragon Tales — state, persistence, economy, breeding. No DOM in here.
 
 import {
-  SPECIES, BUILDINGS, CONFIG, BREEDING_RULES, STARTERS, BUILD_BOUNDS,
+  SPECIES, BUILDINGS, CONFIG, GRID, STARTERS, BUILD_BOUNDS,
 } from './data.js';
 
-const SAVE_KEY = 'dragontales.save.v2';
+const SAVE_KEY = 'dragontales.save.v3';
 let uidCounter = 1;
 const nextUid = () => `o${uidCounter++}`;
 
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+export const snapX = (x) => Math.round(x / GRID.x) * GRID.x;
+export const snapY = (y) => Math.round(y / GRID.y) * GRID.y;
+export const snap = (x, y) => ({ x: snapX(x), y: snapY(y) });
 
 export function randomSpotNear(x, y, radius = 90) {
   return {
@@ -19,27 +23,16 @@ export function randomSpotNear(x, y, radius = 90) {
 }
 
 export function newGame() {
-  const nest = {
-    uid: nextUid(), type: 'nest', x: 600, y: 900, gold: 0,
-  };
-  const buildings = [nest];
-  const dragons = STARTERS.map((species) => {
-    const spot = randomSpotNear(nest.x, nest.y + 120, 110);
-    return {
-      uid: nextUid(), species, level: 1, gold: 0,
-      x: spot.x, y: spot.y, home: nest.uid,
-    };
-  });
+  const nest = { uid: nextUid(), type: 'nest', x: 640, y: 910, gold: 0 };
   return {
-    v: 2,
+    v: 3,
     gold: CONFIG.startGold,
-    eggs: 0,
-    buildings,
-    dragons,
+    buildings: [nest],
+    dragons: [],          // you start with none. Buy an egg, hatch it, house it.
     pending: [],
-    codex: Object.fromEntries(STARTERS.map((s) => [s, true])),
+    codex: {},
     pity: 0,
-    hatched: STARTERS.length,
+    hatched: 0,
     lastTick: Date.now(),
     tutorial: { collected: false, built: false, bred: false },
   };
@@ -82,8 +75,7 @@ export function tick(state, now = Date.now()) {
   for (const b of state.buildings) {
     const def = BUILDINGS[b.type];
     if (!def || !def.rate) continue;
-    const cap = CONFIG.goldCapPerDragon * 1.4;
-    b.gold = Math.min(cap, (b.gold || 0) + def.rate * seconds);
+    b.gold = Math.min(CONFIG.goldCapPerDragon * 1.4, (b.gold || 0) + def.rate * seconds);
   }
 }
 
@@ -115,8 +107,8 @@ function tooClose(state, x, y, r, ignoreUid) {
     if (b.uid === ignoreUid) continue;
     const br = BUILDINGS[b.type]?.r ?? 70;
     const dx = b.x - x;
-    const dy = (b.y - y) * 0.72; // squash vertically, the camera looks down
-    if (Math.hypot(dx, dy) < (br + r) * 0.82) return true;
+    const dy = (b.y - y) * 0.72;
+    if (Math.hypot(dx, dy) < (br + r) * 0.8) return true;
   }
   return false;
 }
@@ -140,11 +132,12 @@ export function placementProblem(state, type, x, y, ignoreUid = null) {
 export function addBuilding(state, type, x, y) {
   const def = BUILDINGS[type];
   if (!def) return null;
-  const problem = placementProblem(state, type, x, y);
+  const p = snap(x, y);
+  const problem = placementProblem(state, type, p.x, p.y);
   if (problem) return { error: problem };
   if (state.gold < def.cost) return { error: 'Not enough embers' };
   state.gold -= def.cost;
-  const b = { uid: nextUid(), type, x, y, gold: 0 };
+  const b = { uid: nextUid(), type, x: p.x, y: p.y, gold: 0 };
   state.buildings.push(b);
   assignHomes(state);
   return { building: b };
@@ -153,10 +146,12 @@ export function addBuilding(state, type, x, y) {
 export function moveBuilding(state, uid, x, y) {
   const b = state.buildings.find((o) => o.uid === uid);
   if (!b) return 'Missing';
-  const problem = placementProblem(state, b.type, x, y, uid);
+  const p = snap(x, y);
+  const problem = placementProblem(state, b.type, p.x, p.y, uid);
   if (problem) return problem;
-  b.x = x;
-  b.y = y;
+  b.x = p.x;
+  b.y = p.y;
+  assignHomes(state);
   return null;
 }
 
@@ -165,19 +160,17 @@ export function removeBuilding(state, uid) {
   if (i === -1) return 0;
   const b = state.buildings[i];
   const def = BUILDINGS[b.type];
-  if (def.unique) return -1; // hatchery stays
+  if (def.unique) return -1;
   const refund = Math.round((def.cost || 0) * CONFIG.refundPct);
   state.gold += refund;
   state.buildings.splice(i, 1);
-  for (const d of state.dragons) {
-    if (d.home === uid) d.home = null;
-  }
+  for (const d of state.dragons) if (d.home === uid) d.home = null;
   assignHomes(state);
   return refund;
 }
 
-// Dragons live in a habitat that matches one of their elements, up to its
-// capacity. Everyone else waits by the hatchery.
+// Dragons only ever live in a habitat that matches one of their elements.
+// Anyone who cannot fit waits inside the hatchery, off the island.
 export function assignHomes(state) {
   const counts = new Map();
   const isHab = (b) => b && b.type.startsWith('habitat');
@@ -193,15 +186,12 @@ export function assignHomes(state) {
     const fit = state.buildings.find((b) => isHab(b)
       && els.includes(BUILDINGS[b.type].element)
       && (counts.get(b.uid) || 0) < (BUILDINGS[b.type].cap || 0));
-    const target = fit ?? state.buildings.find((b) => b.type === 'nest') ?? state.buildings[0];
-    if (!target) continue;
-    d.home = target.uid;
-    if (fit) {
-      counts.set(fit.uid, (counts.get(fit.uid) || 0) + 1);
-      const spot = randomSpotNear(fit.x, fit.y + 40, 42);
-      d.x = Math.round(spot.x);
-      d.y = Math.round(spot.y);
-    }
+    if (!fit) { d.home = null; continue; }
+    d.home = fit.uid;
+    counts.set(fit.uid, (counts.get(fit.uid) || 0) + 1);
+    const spot = randomSpotNear(fit.x, fit.y + 34, 26);
+    d.x = Math.round(spot.x);
+    d.y = Math.round(spot.y);
   }
 }
 
@@ -209,34 +199,41 @@ export function habitatLoad(state, uid) {
   return state.dragons.filter((d) => d.home === uid).length;
 }
 
+export function waitingCount(state) {
+  return state.dragons.filter((d) => !d.home).length;
+}
+
 // ------------------------------------------------------------------ breeding
 export function elementsOf(speciesId) {
   return SPECIES[speciesId]?.elements ?? [];
 }
 
+const keyOf = (els) => [...new Set(els)].sort().join('+');
+
+export function speciesForElements(els) {
+  const key = keyOf(els);
+  return Object.entries(SPECIES)
+    .filter(([, def]) => keyOf(def.elements) === key)
+    .map(([id]) => id);
+}
+
+// A baby is always the combination of its parents' elements. It is only a base
+// element when both parents carry that single element (fire + fire).
 export function breedPreview(aId, bId) {
   if (!aId || !bId) return [];
-  const pool = [];
-  const push = (species, weight) => {
-    const found = pool.find((p) => p.species === species);
-    if (found) found.weight += weight;
-    else pool.push({ species, weight });
-  };
-  push(aId, CONFIG.commonWeight);
-  if (bId !== aId) push(bId, CONFIG.commonWeight);
+  const union = [...elementsOf(aId), ...elementsOf(bId)];
+  const ids = speciesForElements(union);
+  if (!ids.length) return [];
+  return ids.map((species) => ({ species, chance: 1 / ids.length }));
+}
 
-  const key = [...new Set([...elementsOf(aId), ...elementsOf(bId)])].sort().join('+');
-  for (const r of BREEDING_RULES[key] ?? []) push(r, CONFIG.rareWeight);
-
-  const total = pool.reduce((s, p) => s + p.weight, 0);
-  return pool
-    .map((p) => ({ species: p.species, chance: p.weight / total }))
-    .sort((x, y) => y.chance - x.chance);
+export function breedUnion(aId, bId) {
+  return [...new Set([...elementsOf(aId), ...elementsOf(bId)])];
 }
 
 export function startBreed(state, aId, bId) {
   const preview = breedPreview(aId, bId);
-  if (!preview.length) return null;
+  if (!preview.length) return { error: 'No dragon combines those elements yet' };
   if (state.pending.length >= 3) return { error: 'The nest is full' };
 
   let roll = Math.random();
@@ -246,7 +243,6 @@ export function startBreed(state, aId, bId) {
     roll -= p.chance;
   }
 
-  // Nobody should grind the same pair forever without meeting someone new.
   if (state.codex[chosen] && state.pity + 1 >= CONFIG.pityBreeds) {
     const unseen = preview.filter((p) => !state.codex[p.species]);
     if (unseen.length) chosen = unseen[Math.floor(Math.random() * unseen.length)].species;
@@ -254,10 +250,24 @@ export function startBreed(state, aId, bId) {
   state.pity = state.codex[chosen] ? state.pity + 1 : 0;
 
   const egg = {
-    uid: nextUid(),
-    species: chosen,
-    readyAt: Date.now() + CONFIG.breedSeconds * 1000,
+    uid: nextUid(), species: chosen, readyAt: Date.now() + CONFIG.breedSeconds * 1000,
     parents: [aId, bId],
+  };
+  state.pending.push(egg);
+  return { egg };
+}
+
+// ------------------------------------------------------------------ eggs
+export function buyEgg(state, speciesId) {
+  const def = SPECIES[speciesId];
+  if (!def) return { error: 'Unknown egg' };
+  if (def.elements.length !== 1) return { error: 'Only base eggs are for sale' };
+  if (state.pending.length >= 3) return { error: 'The hatchery is full' };
+  if (state.gold < CONFIG.eggCost) return { error: 'Not enough embers' };
+  state.gold -= CONFIG.eggCost;
+  const egg = {
+    uid: nextUid(), species: speciesId,
+    readyAt: Date.now() + CONFIG.eggSeconds * 1000, bought: true,
   };
   state.pending.push(egg);
   return { egg };
@@ -278,15 +288,10 @@ export function hatch(state, eggUid) {
   state.hatched += 1;
   if (isNew) state.pity = 0;
 
-  const nest = state.buildings.find((b) => b.type === 'nest') ?? state.buildings[0];
-  const spot = randomSpotNear(nest?.x ?? 600, (nest?.y ?? 900) + 130, 100);
-  const dragon = {
-    uid: nextUid(), species: egg.species, level: 1, gold: 0,
-    x: spot.x, y: spot.y, home: nest?.uid ?? null,
-  };
+  const dragon = { uid: nextUid(), species: egg.species, level: 1, gold: 0, x: 640, y: 910, home: null };
   state.dragons.push(dragon);
   assignHomes(state);
-  return { dragon, species: egg.species, isNew };
+  return { dragon, species: egg.species, isNew, housed: !!dragon.home };
 }
 
 export function codexCount(state) {
@@ -300,3 +305,5 @@ export function totalSpecies() {
 export function ownedSpecies(state) {
   return [...new Set(state.dragons.map((d) => d.species))];
 }
+
+export { STARTERS };

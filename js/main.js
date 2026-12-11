@@ -2,7 +2,7 @@
 
 import { SPECIES, BUILDINGS, CONFIG } from './data.js';
 import { loadGame, saveGame, wipeSave, tick, newGame, assignHomes } from './state.js';
-import { initCamera, attachGestures } from './world.js';
+import { initCamera, attachGestures, camera } from './world.js';
 import * as ui from './ui.js';
 
 const viewport = document.querySelector('#viewport');
@@ -55,10 +55,13 @@ window.addEventListener('pagehide', () => saveGame(state));
 
 // first-run hint, kept to one line and shown once
 setTimeout(() => {
-  if (!state.tutorial.collected) {
+  if (state.tutorial.collected) return;
+  if (!state.dragons.length) {
+    ui.toast('Tap the hatchery to buy your first egg');
+  } else {
     ui.toast('Tap a dragon to collect embers');
   }
 }, 1400);
 
 // expose for debugging from the console
-window.DT = { get state() { return state; }, ui };
+window.DT = { get state() { return state; }, ui, camera };

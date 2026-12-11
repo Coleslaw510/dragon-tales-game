@@ -32,8 +32,9 @@ export function recalcLimits() {
   if (!viewportEl) return;
   const vw = viewportEl.clientWidth;
   const vh = viewportEl.clientHeight;
-  camera.minScale = Math.max(vw / WORLD.width, vh / WORLD.height);
-  camera.maxScale = Math.max(camera.minScale * 2.6, 1.1);
+  // contain-fit: you can pull back far enough to see the whole island
+  camera.minScale = Math.min(vw / WORLD.width, vh / WORLD.height) * 0.94;
+  camera.maxScale = Math.max(camera.minScale * 4.2, 1.25);
   camera.scale = clamp(camera.scale, camera.minScale, camera.maxScale);
 }
 

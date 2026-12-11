@@ -4,9 +4,10 @@ import {
   SPECIES, BUILDINGS, ELEMENTS, ELEMENT_ORDER, ELEMENT_ICON, CONFIG, BUILD_BOUNDS,
 } from './data.js';
 import {
-  collectFrom, assignHomes, habitatLoad, collectAll, pendingTotal, addBuilding, moveBuilding, removeBuilding,
-  breedPreview, startBreed, hatch, eggReady, eggSecondsLeft, codexCount, totalSpecies,
-  placementProblem, randomSpotNear,
+  collectFrom, collectAll, pendingTotal, addBuilding, moveBuilding, removeBuilding,
+  breedPreview, breedUnion, startBreed, hatch, eggReady, eggSecondsLeft, codexCount,
+  totalSpecies, placementProblem, randomSpotNear, buyEgg, assignHomes, habitatLoad,
+  waitingCount, snapX, snapY,
 } from './state.js';
 import { camera, screenToWorld, worldToScreen, setPanLocked } from './world.js';
 
@@ -50,6 +51,8 @@ export function initUI(theState, theHooks) {
   el.eggs = $('#egg-value');
   el.goldCounter = $('#gold-counter');
   el.collectAll = $('#btn-collect-all');
+  el.trayNote = $('#tray-note');
+  el.buildDot = $('#build-dot');
   el.collectAllAmount = $('#collect-all-amount');
   el.tray = $('#tray');
   el.trayRail = $('#tray-rail');
@@ -71,9 +74,11 @@ export function initUI(theState, theHooks) {
 // ------------------------------------------------------------------ HUD
 export function renderHud() {
   el.gold.textContent = fmt(state.gold);
+  if (el.buildDot) el.buildDot.hidden = !state.dragons.some((d) => !d.home);
   el.eggs.textContent = state.pending.filter((e) => eggReady(e)).length;
   const total = pendingTotal(state);
-  if (total >= 1) {
+  // below a handful of coins the button is just noise
+  if (total >= 5) {
     el.collectAll.hidden = false;
     el.collectAllAmount.textContent = fmt(total);
   } else {
@@ -120,6 +125,7 @@ export function renderObjects() {
   }
 
   for (const d of state.dragons) {
+    if (!d.home) continue; // waiting inside the hatchery, not on the island
     seen.add(d.uid);
     let node = nodes.get(d.uid);
     if (!node) {
@@ -184,28 +190,10 @@ export function updateBubbles() {
 }
 
 // ------------------------------------------------------------------ wandering
+// Dragons stay in the habitat they were assigned to. They idle, they do not roam.
 function startWandering() {
   if (wanderTimer) clearInterval(wanderTimer);
-  wanderTimer = setInterval(() => {
-    if (document.hidden) return;
-    for (const d of state.dragons) {
-      if (Math.random() > 0.55) continue;
-      const node = nodes.get(d.uid);
-      const home = state.buildings.find((b) => b.uid === d.home)
-        ?? state.buildings.find((b) => b.type === 'nest')
-        ?? { x: 600, y: 900 };
-      const spot = randomSpotNear(home.x, home.y + 46, 58);
-      d.x = Math.round(spot.x);
-      d.y = Math.round(spot.y);
-      if (node) {
-        node.style.transition = 'left 4.5s ease-in-out, top 4.5s ease-in-out';
-        node.style.left = `${d.x}px`;
-        node.style.top = `${d.y}px`;
-        node.style.zIndex = String(Math.round(d.y));
-        node.style.transform = `translate(-50%, -100%) scaleX(${spot.x < home.x ? -1 : 1})`;
-      }
-    }
-  }, 4200);
+  wanderTimer = null;
 }
 
 // ------------------------------------------------------------------ collect
@@ -322,6 +310,7 @@ function bindObjectGestures() {
       drag.moved = true;
       if (drag.kind === 'building') {
         drag.node.classList.add('is-dragging');
+        document.querySelector('#world').classList.add('snapping');
         clearSelection();
       }
     }
@@ -329,8 +318,8 @@ function bindObjectGestures() {
       const start = screenToWorld(drag.startX, drag.startY);
       const now = screenToWorld(e.clientX, e.clientY);
       const b = state.buildings.find((o) => o.uid === drag.uid);
-      b.x = Math.round(drag.origin.x + (now.x - start.x));
-      b.y = Math.round(drag.origin.y + (now.y - start.y));
+      b.x = snapX(drag.origin.x + (now.x - start.x));
+      b.y = snapY(drag.origin.y + (now.y - start.y));
       drag.node.style.left = `${b.x}px`;
       drag.node.style.top = `${b.y}px`;
       drag.node.style.zIndex = '99999';
@@ -348,6 +337,7 @@ function bindObjectGestures() {
     }
     const b = state.buildings.find((o) => o.uid === d.uid);
     d.node.classList.remove('is-dragging');
+    document.querySelector('#world').classList.remove('snapping');
     if (d.moved) {
       const problem = moveBuilding(state, d.uid, b.x, b.y);
       if (problem) {
@@ -383,6 +373,7 @@ function selectBuilding(uid) {
   const b = state.buildings.find((o) => o.uid === uid);
   if (!b) return;
   const def = BUILDINGS[b.type];
+  if (b.type === 'nest') { renderHatcheryCard(uid); return; }
   const amount = Math.floor(b.gold || 0);
   const canRemove = !def.unique;
   el.objCard.innerHTML = `
@@ -413,6 +404,65 @@ function selectBuilding(uid) {
     if (act === 'hint') toast('Press and drag the hatchery to move it');
   };
   renderObjects();
+}
+
+// ------------------------------------------------------------------ hatchery
+function renderHatcheryCard(uid) {
+  const waiting = waitingCount(state);
+  const eggs = state.pending;
+  const ready = eggs.filter((e) => eggReady(e));
+  el.objCard.innerHTML = `
+    <div class="oc-title">Hatchery</div>
+    <div class="oc-sub">Eggs hatch here.${waiting ? ` · ${waiting} waiting for a habitat` : ''}</div>
+    ${eggs.length ? `<div class="egg-row">${eggs.map((e) => {
+    const def = SPECIES[e.species];
+    const isReady = eggReady(e);
+    return `<div class="egg-chip ${isReady ? 'ready' : ''}" data-hatch="${e.uid}">
+        <img src="${def.egg}" alt="" style="filter:${def.tint || 'none'}">
+        <span class="ec-time">${isReady ? 'Tap' : `${eggSecondsLeft(e)}s`}</span>
+      </div>`;
+  }).join('')}</div>` : ''}
+    <div class="oc-actions">
+      <button class="btn-small" data-act="buy">Buy egg · ${CONFIG.eggCost}</button>
+      <button class="btn-small" data-act="hatch" ${ready.length ? '' : 'disabled'}>
+        ${ready.length ? 'Hatch' : eggs.length ? `${Math.min(...eggs.map((e) => eggSecondsLeft(e)))}s` : 'No eggs'}
+      </button>
+    </div>`;
+  el.objCard.hidden = false;
+  el.objCard.onclick = (e) => {
+    const chip = e.target.closest('[data-hatch]');
+    if (chip) { doHatch(chip.dataset.hatch); return; }
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (act === 'buy') openEggShop();
+    if (act === 'hatch') {
+      const egg = state.pending.find((x) => eggReady(x));
+      if (egg) doHatch(egg.uid);
+    }
+  };
+  renderObjects();
+}
+
+export function openEggShop() {
+  pickingSlot = 'egg';
+  const bases = Object.entries(SPECIES).filter(([, d]) => d.elements.length === 1);
+  el.sheetList.innerHTML = bases.map(([id, def]) => `
+    <div class="sheet-item" data-egg-buy="${id}">
+      <img src="${def.egg}" alt="" style="filter:${def.tint || 'none'}">
+      <span class="si-name">${def.name}</span>
+      <span class="si-lv">${fmt(CONFIG.eggCost)} embers</span>
+    </div>`).join('');
+  el.sheetList.querySelectorAll('[data-egg-buy]').forEach((node) => {
+    node.onclick = () => {
+      const res = buyEgg(state, node.dataset.eggBuy);
+      closeSheet();
+      if (res.error) { toast(res.error); return; }
+      toast(`${SPECIES[res.egg.species].name} egg added to the hatchery`);
+      renderHud();
+      if (selectedUid) selectBuilding(selectedUid);
+      hooks.save?.();
+    };
+  });
+  el.sheet.hidden = false;
 }
 
 // ------------------------------------------------------------------ tray
@@ -464,6 +514,11 @@ export function openTray() {
         <span class="bc-name">${def.name.replace(' Habitat', '')}</span>
         <span class="bc-cost"><span class="coin-icon"></span>${fmt(def.cost)}</span>
       </div>`).join('');
+  const waiting = state.dragons.filter((d) => !d.home).length;
+  el.trayNote.hidden = waiting === 0;
+  el.trayNote.textContent = waiting
+    ? `${waiting} dragon${waiting > 1 ? 's are' : ' is'} waiting for a home. Build a habitat matching its element.`
+    : '';
   el.tray.hidden = false;
   clearSelection();
 }
@@ -545,9 +600,13 @@ export function renderNest() {
         <span class="pc-chance">${Math.round(p.chance * 100)}%</span>
       </div>`;
     }).join('')
-    : '<span style="font-size:12.5px;color:#8a6338;text-align:center;padding:0 10px">Pick two dragons to see what they can make</span>';
+    : `<span style="font-size:12.5px;color:#8a6338;text-align:center;padding:0 10px">${
+      selA && selB
+        ? `No dragon combines ${breedUnion(selA, selB).map((e) => ELEMENTS[e].name).join(' + ')} yet`
+        : 'Pick two dragons to see what they can make'}</span>`;
 
-  $('#pity-note').textContent = state.pity > 0
+  const hasUnseen = preview.some((p) => !state.codex[p.species]);
+  $('#pity-note').textContent = state.pity > 0 && hasUnseen
     ? `A new species is guaranteed within ${Math.max(1, CONFIG.pityBreeds - state.pity)} more breeds`
     : '';
 
@@ -561,7 +620,32 @@ export function renderNest() {
     </div>`;
   }).join('') || '<span style="font-size:12px;color:#8a6338">No eggs in the nest yet</span>';
 
-  $('#btn-breed').disabled = !(selA && selB);
+  $('#btn-breed').disabled = !(selA && selB && preview.length);
+}
+
+// Same idea for the hatchery card: update numbers, never rebuild the node.
+export function tickHatchery() {
+  if (!selectedUid) return;
+  const b = state.buildings.find((o) => o.uid === selectedUid);
+  if (!b || b.type !== 'nest') return;
+  const card = el.objCard;
+  if (card.hidden) return;
+  for (const chip of card.querySelectorAll('[data-hatch]')) {
+    const egg = state.pending.find((e) => e.uid === chip.dataset.hatch);
+    if (!egg) continue;
+    const ready = eggReady(egg);
+    chip.classList.toggle('ready', ready);
+    const label = chip.querySelector('.ec-time');
+    const text = ready ? 'Tap' : `${eggSecondsLeft(egg)}s`;
+    if (label.textContent !== text) label.textContent = text;
+  }
+  const btn = card.querySelector('[data-act="hatch"]');
+  if (!btn) return;
+  const ready = state.pending.filter((e) => eggReady(e));
+  btn.disabled = ready.length === 0;
+  const text = ready.length ? 'Hatch'
+    : state.pending.length ? `${Math.min(...state.pending.map((e) => eggSecondsLeft(e)))}s` : 'No eggs';
+  if (btn.textContent.trim() !== text) btn.textContent = text;
 }
 
 // Timers tick in place so the list never rebuilds under a finger.
@@ -635,6 +719,7 @@ function doHatch(eggUid) {
   renderNest();
   renderObjects();
   renderHud();
+  if (selectedUid) selectBuilding(selectedUid);
   hooks.save?.();
   showReveal(res);
 }
@@ -649,6 +734,7 @@ export function showReveal(res) {
       <h2>${def.name}</h2>
       <div class="modal-els">${def.elements.map((e) => badge(e)).join('')}</div>
       <p>${def.blurb}</p>
+      ${res.housed === false ? '<p style="color:#b3341c;font-weight:600">Needs a habitat. Build one that matches its element and it will move in.</p>' : ''}
       <button class="btn-primary wide" id="reveal-ok">Lovely</button>
     </div>`;
   $('#reveal-ok').onclick = () => { el.modal.hidden = true; el.modal.innerHTML = ''; };
@@ -696,6 +782,7 @@ function bindMisc() {
   // keep egg timers alive while the nest is open
   setInterval(() => {
     tickNestTimers();
+    tickHatchery();
   }, 1000);
 }
 
