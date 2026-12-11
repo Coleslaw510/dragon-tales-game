@@ -48,7 +48,8 @@ export function recalcLimits() {
   // Never let the floor climb above a comfortable whole-island view: if it did,
   // the player would be stuck zoomed in with no way back out.
   camera.minScale = Math.min(camera.fitScale, 0.6);
-  camera.maxScale = Math.max(camera.fitScale * 9, 2.4);
+  // Deep enough to place single buildings, not deep enough to lose the island.
+  camera.maxScale = Math.max(camera.fitScale * 4.5, 0.75);
   camera.scale = clamp(camera.scale, camera.minScale, camera.maxScale);
 }
 

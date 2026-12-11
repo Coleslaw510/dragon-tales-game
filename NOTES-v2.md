@@ -79,3 +79,16 @@ python3 tools/live-check.py       # live Pages smoke test
 - Codex: optimize_art.py crops dragons/eggs to the alpha bbox and pastes them centred on a square
   canvas (4% pad); .codex-card min-height 132, img 64px square, justify-content centre.
 - New test: tools/test-zoom.py (CDP touch pinches, dropped touch, double-tap escape, square codex art).
+
+---
+
+# v2.3 (2026-12-11) — the page itself was zooming
+
+Screenshot IMG_4330 showed the whole page pinch-zoomed: the building card cut off at the left edge
+and the HUD above the visible area. That is Safari/WKWebView page zoom, not the game camera — iOS
+ignores user-scalable=no, and touch-action:none is not honoured for page pinch in every iOS version.
+- main.js: preventDefault on touchmove when e.touches.length > 1, on gesturestart/change/end and on
+  dblclick. pinToVisibleArea() re-pins #app to visualViewport (left/top/width/height) whenever
+  vv.scale > 1.01, so a zoom that slips through still leaves every button reachable.
+- world.js: maxScale is now fitScale*4.5 (was *9 / 2.4 absolute) so a fast pinch can't lose the map.
+- tools/test-zoom.py covers the pinning path with a faked visualViewport at scale 1.8.

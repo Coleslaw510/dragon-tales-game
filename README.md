@@ -5,6 +5,15 @@ Runs as a web app on an iPhone now; wraps into an IPA later.
 
 Play: https://coleslaw510.github.io/dragon-tales-game/
 
+## v2.3 — iOS cannot page-zoom the game
+
+iOS ignores `user-scalable=no`, so a two-finger pinch could zoom the whole page instead of the
+island: the HUD slid off screen and the bottom cards ended up half behind the browser bar. The page
+gesture is now blocked outright (`touchmove` with more than one finger, `gesturestart/change/end`,
+`dblclick`), and if a zoom still lands in an in-app browser that ignores all of that, `#app` re-pins
+itself to the visible area (`visualViewport`) so the HUD, dock and cards stay on screen. The camera's
+maximum zoom is also capped at 4.5x the island instead of ~10x, so a fast pinch can't lose the map.
+
 ## v2.2 — camera you cannot get stuck in, one continuous world
 
 **Zoom cannot wedge.** The gesture map is rebuilt whenever the set of fingers changes, a new primary

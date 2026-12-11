@@ -37,6 +37,47 @@ ui.refreshAll();
 // Dragging a building is its own gesture; everywhere else drags the camera.
 attachGestures((e) => !e.target.closest('.building'));
 
+// ---------------------------------------------------------------- page zoom
+// iOS ignores user-scalable=no, so a two-finger pinch can zoom the whole page
+// instead of the island: the HUD slides off screen and the bottom cards end up
+// half behind the browser bar. Block the page gesture outright...
+document.addEventListener('touchmove', (e) => {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive: false });
+for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
+  document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+}
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+
+// ...and if a zoom still lands (some in-app browsers ignore all of the above),
+// glue the game to the visible area so every button stays reachable.
+const appEl = document.querySelector('#app');
+function pinToVisibleArea() {
+  const vv = window.visualViewport;
+  if (!vv || !appEl) return;
+  const zoomed = (vv.scale || 1) > 1.01;
+  if (!zoomed) {
+    appEl.style.right = '';
+    appEl.style.bottom = '';
+    appEl.style.left = '';
+    appEl.style.top = '';
+    appEl.style.width = '';
+    appEl.style.height = '';
+    return;
+  }
+  appEl.style.right = 'auto';
+  appEl.style.bottom = 'auto';
+  appEl.style.left = `${vv.offsetLeft}px`;
+  appEl.style.top = `${vv.offsetTop}px`;
+  appEl.style.width = `${vv.width}px`;
+  appEl.style.height = `${vv.height}px`;
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', pinToVisibleArea);
+  visualViewport.addEventListener('scroll', pinToVisibleArea);
+  pinToVisibleArea();
+}
+
 // economy tick
 setInterval(() => {
   if (document.hidden) return;

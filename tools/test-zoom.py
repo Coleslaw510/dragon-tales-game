@@ -125,6 +125,30 @@ def main():
         check("codex art is a centred square", all(w and abs(w - h) <= 2 for w, h in sq), str(sq[:4]))
         pg.screenshot(path="shots/zoom-codex.png")
 
+        # --- iOS ignores user-scalable=no and can zoom the whole page. The app
+        #     must glue itself to the visible area when that happens.
+        pg2 = b.new_page(viewport={"width": 393, "height": 852}, device_scale_factor=2,
+                         has_touch=True, is_mobile=True)
+        pg2.add_init_script("""(() => {
+            const fake = {
+              scale: 1.8, width: 218, height: 473, offsetLeft: 12, offsetTop: 30,
+              addEventListener() {}, removeEventListener() {},
+            };
+            Object.defineProperty(window, 'visualViewport', { value: fake, configurable: true });
+        })()""")
+        pg2.goto(URL, wait_until="networkidle")
+        pg2.wait_for_timeout(1200)
+        rect = pg2.evaluate("""() => { const r = document.querySelector('#app').getBoundingClientRect();
+            return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }""")
+        check("app pins itself inside a page-zoomed viewport", rect == [12, 30, 218, 473], str(rect))
+        fits = pg2.evaluate("""() => {
+            const d = document.querySelector('#dock').getBoundingClientRect();
+            const h = document.querySelector('#hud') || document.querySelector('.hud');
+            return d.bottom <= 30 + 473 + 1 && d.top > 0;
+        }""")
+        check("dock stays reachable while page-zoomed", fits)
+        pg2.screenshot(path="shots/zoom-pagezoom.png")
+
         check("no console errors", not errors, "; ".join(errors[:3]))
         b.close()
 
