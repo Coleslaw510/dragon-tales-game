@@ -2,16 +2,18 @@
 
 import {
   SPECIES, BUILDINGS, CROPS, ELEMENTS, ELEMENT_ORDER, ELEMENT_ICON, CONFIG,
+  ISLANDS, ISLAND_W, BUILD_BOUNDS, TREE, RARITY, GRID,
 } from './data.js';
 import {
-  collectFrom, collectAll, pendingTotal, addBuilding, moveBuilding, removeBuilding,
+  collectHabitat, collectAll, pendingTotal, addBuilding, moveBuilding, removeBuilding,
   breedPreview, breedUnion, startBreed, hatch, eggReady, eggSecondsLeft, codexCount,
-  totalSpecies, placementProblem, buyEgg, assignHomes, habitatLoad, compatibleHabitats,
-  waitingCount, snapX, snapY, isCollectable, goldCap, goldRate, feedDragon, xpNeed,
-  plantCrop, harvest, cropReady, cropSecondsLeft, moveDragon, habitatOf,
+  totalSpecies, placementProblem, buyEgg, habitatLoad, compatibleHabitats,
+  waitingCount, snapX, snapY, isHabitatCollectable, habitatCap, goldRate, feedDragon,
+  xpNeed, plantCrop, harvest, cropReady, cropSecondsLeft, moveDragon, habitatOf,
+  clearTree, islandAt, islandById, treesOnIsland,
 } from './state.js';
 import {
-  camera, screenToWorld, worldToScreen, setPanLocked, centerOn,
+  camera, screenToWorld, setPanLocked, centerOn,
 } from './world.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -23,18 +25,18 @@ const nodes = new Map(); // uid -> element
 let selectedUid = null;
 let selA = null;
 let selB = null;
+let codexFilter = 'all';
 
 const fmt = (n) => Math.floor(n).toLocaleString('en-US');
-
 const PLACEHOLDER = 'art/build/dragon-placeholder.png';
-const FALLBACK = `onerror="this.onerror=null;this.src='${PLACEHOLDER}';this.classList.add('is-placeholder')"`;
 
-function elIcon(name, cls = '') {
-  const stroke = name === 'air' || name === 'light';
+// ------------------------------------------------------------------ helpers
+function elIcon(name) {
+  const stroke = name === 'air' || name === 'light' || name === 'ice';
   const attrs = stroke
     ? 'fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"'
     : 'fill="#fff"';
-  return `<svg class="${cls}" viewBox="0 0 24 24" ${attrs}><path d="${ELEMENT_ICON[name]}"/></svg>`;
+  return `<svg viewBox="0 0 24 24" ${attrs}><path d="${ELEMENT_ICON[name]}"/></svg>`;
 }
 
 function badge(name) {
@@ -42,11 +44,29 @@ function badge(name) {
   return `<span class="cc-el" style="background:${e.color};border-color:${e.deep}">${elIcon(name)}</span>`;
 }
 
+function rarityTag(rarity) {
+  const r = RARITY[rarity];
+  return `<span class="rarity-tag" style="background:${r.color};border-color:${r.deep}">${r.label}</span>`;
+}
+
+// Art-less species get a tinted placeholder instead of a 404.
+function dragonImg(def, cls = '') {
+  if (def.sprite) return `<img class="${cls}" src="${def.sprite}" alt="">`;
+  const hue = ELEMENTS[def.elements[0]].hue;
+  return `<img class="${cls} is-tinted" src="${PLACEHOLDER}"
+    style="filter:sepia(1) saturate(2.4) hue-rotate(${hue}deg) brightness(1.04)" alt="">`;
+}
+
+function eggImg(def) {
+  return `<img src="${def.egg}" alt="" style="filter:${def.eggTint || 'none'}">`;
+}
+
 // ------------------------------------------------------------------ setup
 export function initUI(theState, theHooks) {
   state = theState;
   hooks = theHooks;
   el.objects = $('#objects');
+  el.islands = $('#islands');
   el.gold = $('#gold-value');
   el.food = $('#food-value');
   el.eggs = $('#egg-value');
@@ -56,6 +76,7 @@ export function initUI(theState, theHooks) {
   el.buildDot = $('#build-dot');
   el.objCard = $('#obj-card');
   el.dock = $('#dock');
+  el.islandBar = $('#island-bar');
   el.sheet = $('#sheet');
   el.sheetTitle = $('#sheet-title');
   el.sheetList = $('#sheet-list');
@@ -66,11 +87,23 @@ export function initUI(theState, theHooks) {
   el.buildGold = $('#build-gold');
   el.buildNote = $('#build-note');
 
+  renderIslands();
   bindDock();
+  bindIslandBar();
   bindBuildScreen();
+  bindBreedScreen();
   bindSheet();
   bindObjectGestures();
   bindMisc();
+}
+
+function renderIslands() {
+  el.islands.innerHTML = ISLANDS.map((is) => `
+    <div class="island-plate${is.wild ? ' wild' : ''}" style="left:${is.x}px">
+      <img src="art/build/terrain.jpg" alt="" draggable="false">
+      <div class="island-grid" style="left:${BUILD_BOUNDS.x1}px;top:${BUILD_BOUNDS.y1}px;
+        width:${BUILD_BOUNDS.x2 - BUILD_BOUNDS.x1}px;height:${BUILD_BOUNDS.y2 - BUILD_BOUNDS.y1}px"></div>
+    </div>`).join('');
 }
 
 // ------------------------------------------------------------------ HUD
@@ -87,6 +120,7 @@ export function renderHud() {
   } else {
     el.collectAll.hidden = true;
   }
+  renderIslandBar();
 }
 
 export function pulseCounter() {
@@ -95,28 +129,48 @@ export function pulseCounter() {
   el.goldCounter.classList.add('pulse');
 }
 
+function bindIslandBar() {
+  el.islandBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-island]');
+    if (!btn) return;
+    const is = islandById(btn.dataset.island);
+    if (!is) return;
+    closeSheet();
+    clearSelection();
+    centerOn(is.x + ISLAND_W / 2, 1120, Math.max(camera.scale, camera.fitScale * 1.35), true);
+  });
+}
+
+export function renderIslandBar() {
+  const center = (-camera.x + $('#viewport').clientWidth / 2) / camera.scale;
+  const here = islandAt(center)?.id || 'home';
+  el.islandBar.innerHTML = ISLANDS.map((is) => {
+    const trees = is.wild ? treesOnIsland(state, is.id).length : 0;
+    return `<button class="island-chip${is.id === here ? ' here' : ''}${is.wild ? ' wild' : ''}"
+      data-island="${is.id}">
+      <span>${is.name}</span>${is.wild ? `<i class="tree-count">${trees}</i>` : ''}
+    </button>`;
+  }).join('');
+}
+
 // ------------------------------------------------------------------ objects
-// A dragon's spot is derived from its habitat every render, so it can never
-// drift: two slots, left and right of the habitat's base.
+// A dragon lives inside its habitat: its spot comes from the habitat and the
+// slot, and the little wander animation stays within arm's reach.
 function dragonSpot(d) {
   const b = state.buildings.find((o) => o.uid === d.home);
   if (!b) return null;
-  const def = BUILDINGS[b.type];
-  const left = d.slot === 0;
-  return { x: b.x + (left ? -1 : 1) * def.w * 0.25, y: b.y + (left ? 22 : 10) };
+  const left = (d.slot ?? 0) % 2 === 0;
+  return { x: b.x + (left ? -44 : 44), y: b.y - (left ? 34 : 50) };
 }
 
-function dragonBubble(d) {
-  if (!isCollectable(d)) return null;
-  return `<div class="bubble"><span class="coin-icon"></span><span class="bub-amount">${fmt(d.gold)}</span></div>`;
+function habitatBubble(b) {
+  if (!isHabitatCollectable(state, b)) return null;
+  return `<div class="bubble"><span class="coin-icon"></span><span class="bub-amount">${fmt(b.gold)}</span></div>`;
 }
 
 function farmBubble(b) {
-  if (!b.crop) return null;
-  if (cropReady(b)) {
-    return `<div class="bubble ripe"><span class="food-icon"></span><span class="bub-amount">+${CROPS[b.crop.id].food}</span></div>`;
-  }
-  return null;
+  if (!b.crop || !cropReady(b)) return null;
+  return `<div class="bubble ripe"><span class="food-icon"></span><span class="bub-amount">+${CROPS[b.crop.id].food}</span></div>`;
 }
 
 export function renderObjects() {
@@ -135,41 +189,66 @@ export function renderObjects() {
     }
     const def = BUILDINGS[b.type];
     const img = node.querySelector('img');
-    if (img.getAttribute('src') !== def.sprite) img.src = def.sprite;
+    const src = def.sprite;
+    if (img.getAttribute('src') !== src) img.src = src;
+    const tint = def.tint || 'none';
+    if (img.style.filter !== tint) img.style.filter = tint;
     node.style.width = `${def.w}px`;
     node.style.left = `${b.x}px`;
     node.style.top = `${b.y}px`;
     node.style.zIndex = String(Math.round(b.y));
     node.classList.toggle('is-selected', selectedUid === b.uid);
     node.classList.toggle('is-farm', !!def.farm);
-    setBubble(node, def.farm ? farmBubble(b) : null);
+    setBubble(node, def.farm ? farmBubble(b) : def.element ? habitatBubble(b) : null);
+  }
+
+  for (const t of state.trees) {
+    seen.add(t.uid);
+    let node = nodes.get(t.uid);
+    if (!node) {
+      node = document.createElement('div');
+      node.className = 'tree';
+      node.dataset.uid = t.uid;
+      node.innerHTML = `<img src="${TREE.sprite}" alt="" draggable="false">`;
+      el.objects.appendChild(node);
+      nodes.set(t.uid, node);
+    }
+    node.style.left = `${t.x}px`;
+    node.style.top = `${t.y}px`;
+    node.style.zIndex = String(Math.round(t.y));
+    node.classList.toggle('is-selected', selectedUid === t.uid);
   }
 
   for (const d of state.dragons) {
     const spot = dragonSpot(d);
-    if (!spot) continue; // waiting in the hatchery, not on the island
+    if (!spot) continue; // waiting for a home
     seen.add(d.uid);
     let node = nodes.get(d.uid);
     if (!node) {
       node = document.createElement('div');
       node.className = 'dragon';
       node.dataset.uid = d.uid;
-      node.innerHTML = '<img alt="" draggable="false">';
+      node.innerHTML = '<div class="dwander"><img alt="" draggable="false"></div>';
+      const seed = Math.random();
+      node.style.setProperty('--wax', `${8 + seed * 10}px`);
+      node.style.setProperty('--way', `${2 + seed * 4}px`);
+      node.style.setProperty('--wdur', `${6 + seed * 5}s`);
+      node.style.setProperty('--wdelay', `${-seed * 6}s`);
       el.objects.appendChild(node);
       nodes.set(d.uid, node);
     }
     const def = SPECIES[d.species];
     const img = node.querySelector('img');
-    img.onerror = () => { img.onerror = null; img.src = PLACEHOLDER; img.classList.add('is-placeholder'); };
-    if (img.getAttribute('src') !== def.sprite) {
-      img.classList.remove('is-placeholder');
-      img.src = def.sprite;
-    }
+    const src = def.sprite || PLACEHOLDER;
+    if (img.getAttribute('src') !== src) img.src = src;
+    const tint = def.sprite ? 'none'
+      : `sepia(1) saturate(2.4) hue-rotate(${ELEMENTS[def.elements[0]].hue}deg) brightness(1.04)`;
+    if (img.style.filter !== tint) img.style.filter = tint;
     node.style.left = `${Math.round(spot.x)}px`;
     node.style.top = `${Math.round(spot.y)}px`;
-    node.style.zIndex = String(Math.round(spot.y) + 1);
+    // a resident always draws in front of its own habitat
+    node.style.zIndex = String(Math.round(spot.y) + 60);
     node.classList.toggle('is-selected', selectedUid === d.uid);
-    setBubble(node, dragonBubble(d));
   }
 
   for (const [uid, node] of nodes) {
@@ -197,13 +276,12 @@ function setBubble(node, html) {
 }
 
 export function updateBubbles() {
-  for (const d of state.dragons) {
-    const node = nodes.get(d.uid);
-    if (node) setBubble(node, dragonBubble(d));
-  }
   for (const b of state.buildings) {
     const node = nodes.get(b.uid);
-    if (node && BUILDINGS[b.type].farm) setBubble(node, farmBubble(b));
+    if (!node) continue;
+    const def = BUILDINGS[b.type];
+    if (def.element) setBubble(node, habitatBubble(b));
+    else if (def.farm) setBubble(node, farmBubble(b));
   }
   renderHud();
   tickCard();
@@ -248,28 +326,28 @@ function floatText(screenX, screenY, text) {
   ], { duration: 900, easing: 'ease-out' }).onfinish = () => node.remove();
 }
 
-export function collectObject(uid) {
-  const d = state.dragons.find((x) => x.uid === uid);
-  if (!d) return;
+// Gold belongs to the habitat now: tapping one empties its pool.
+export function collectFromHabitat(uid, openCardAfter = true) {
+  const b = state.buildings.find((o) => o.uid === uid);
+  if (!b) return 0;
   const node = nodes.get(uid);
-  const amount = collectFrom(state, d);
+  const amount = collectHabitat(state, uid);
   if (amount <= 0) {
-    if (node) {
-      node.classList.add('is-tapped');
-      setTimeout(() => node.classList.remove('is-tapped'), 460);
-    }
-    return;
+    if (openCardAfter) selectBuilding(uid);
+    return 0;
   }
   if (node) {
     node.classList.add('is-tapped');
     setTimeout(() => node.classList.remove('is-tapped'), 460);
     const r = node.getBoundingClientRect();
-    floatText(r.left + r.width / 2, r.top + r.height * 0.25, `+${fmt(amount)}`);
+    floatText(r.left + r.width / 2, r.top + r.height * 0.35, `+${fmt(amount)}`);
     flyCoins(node, amount);
   }
   state.tutorial.collected = true;
   updateBubbles();
   hooks.save?.();
+  if (openCardAfter) selectBuilding(uid);
+  return amount;
 }
 
 function collectEverything() {
@@ -293,25 +371,25 @@ function bindObjectGestures() {
   const onPointerDown = (e) => {
     const buildingEl = e.target.closest('.building');
     const dragonEl = e.target.closest('.dragon');
-    if (!buildingEl && !dragonEl) {
+    const treeEl = e.target.closest('.tree');
+    if (!buildingEl && !dragonEl && !treeEl) {
       // tapping bare ground dismisses whatever is open
       closeSheet();
       clearSelection();
       return;
     }
-    const target = buildingEl ?? dragonEl;
-    const uid = target.dataset.uid;
+    const target = buildingEl ?? dragonEl ?? treeEl;
     drag = {
-      uid,
+      uid: target.dataset.uid,
       node: target,
-      kind: buildingEl ? 'building' : 'dragon',
+      kind: buildingEl ? 'building' : dragonEl ? 'dragon' : 'tree',
       startX: e.clientX,
       startY: e.clientY,
       moved: false,
       origin: null,
     };
     if (buildingEl) {
-      const b = state.buildings.find((o) => o.uid === uid);
+      const b = state.buildings.find((o) => o.uid === drag.uid);
       drag.origin = { x: b.x, y: b.y };
       target.style.transition = 'none';
       setPanLocked(true);
@@ -327,7 +405,7 @@ function bindObjectGestures() {
       drag.moved = true;
       if (drag.kind === 'building') {
         drag.node.classList.add('is-dragging');
-        document.querySelector('#world').classList.add('snapping');
+        $('#world').classList.add('snapping');
         closeSheet();
         clearSelection();
       }
@@ -360,17 +438,17 @@ function bindObjectGestures() {
     if (!drag) return;
     const d = drag;
     drag = null;
+    if (d.kind === 'tree') {
+      if (!d.moved) selectTree(d.uid);
+      return;
+    }
     if (d.kind === 'dragon') {
-      if (d.moved) return;
-      const dragon = state.dragons.find((x) => x.uid === d.uid);
-      if (!dragon) return;
-      if (isCollectable(dragon)) collectObject(d.uid);
-      else selectDragon(d.uid);
+      if (!d.moved) selectDragon(d.uid);
       return;
     }
     const b = state.buildings.find((o) => o.uid === d.uid);
     d.node.classList.remove('is-dragging');
-    document.querySelector('#world').classList.remove('snapping');
+    $('#world').classList.remove('snapping');
     if (d.moved) {
       const problem = moveBuilding(state, d.uid, b.x, b.y);
       if (problem) {
@@ -381,6 +459,8 @@ function bindObjectGestures() {
       d.node.style.transition = '';
       renderObjects();
       hooks.save?.();
+    } else if (BUILDINGS[b.type].element) {
+      collectFromHabitat(d.uid);
     } else {
       selectBuilding(d.uid);
     }
@@ -425,6 +505,7 @@ function selectBuilding(uid) {
   if (!b) return;
   cardActions = {};
   if (b.type === 'nest') renderHatcheryCard(uid);
+  else if (b.type === 'cave') renderCaveCard(uid);
   else if (BUILDINGS[b.type].farm) renderFarmCard(uid);
   else if (BUILDINGS[b.type].element) renderHabitatCard(uid);
   else renderDecorCard(uid);
@@ -440,14 +521,38 @@ export function selectDragon(uid) {
   renderObjects();
 }
 
+function selectTree(uid) {
+  selectedUid = uid;
+  cardActions = {};
+  renderObjects();
+  showCard(`
+    <div class="oc-title">Palm Thicket</div>
+    <div class="oc-sub">These islands are overgrown. Clear a patch to make room.</div>
+    <div class="oc-actions">
+      <button class="btn-small ${state.gold >= TREE.cost ? 'good' : ''}" data-act="clear"
+        ${state.gold >= TREE.cost ? '' : 'disabled'}>Clear · ${fmt(TREE.cost)} gold</button>
+    </div>`);
+  cardActions.clear = () => {
+    const res = clearTree(state, uid);
+    if (res.error) { toast(res.error); return; }
+    clearSelection();
+    renderObjects();
+    renderHud();
+    hooks.save?.();
+    toast(`Cleared. ${treesOnIsland(state, res.tree.island).length} trees left here`);
+  };
+}
+
 function renderHabitatCard(uid) {
   const b = state.buildings.find((o) => o.uid === uid);
   const def = BUILDINGS[b.type];
   const elDef = ELEMENTS[def.element];
   const residents = state.dragons.filter((d) => d.home === uid);
+  const cap = habitatCap(state, b);
+  const gold = Math.floor(b.gold || 0);
   const chips = residents.map((d) => `
     <div class="resident" data-dragon="${d.uid}">
-      <img src="${SPECIES[d.species].sprite}" alt="" ${FALLBACK}>
+      ${dragonImg(SPECIES[d.species])}
       <span>Lv ${d.level}</span>
     </div>`).join('');
 
@@ -458,15 +563,20 @@ function renderHabitatCard(uid) {
     </div>
     <div class="oc-sub">${def.desc} · ${residents.length}/${def.cap} living here</div>
     ${chips ? `<div class="resident-row">${chips}</div>` : '<div class="oc-empty">Empty. Hatch a dragon into it.</div>'}
+    <div class="dc-gold"><span class="coin-icon"></span><span id="hb-gold">${fmt(gold)}</span>
+      <span class="dc-cap">/ ${fmt(cap)}</span>
+      <span class="dc-rate">${residents.length ? `${residents.reduce((s, d) => s + goldRate(d), 0).toFixed(1)}/s` : 'no income'}</span></div>
     <div class="oc-actions">
-      <button class="btn-small" data-act="move">Drag to move</button>
+      <button class="btn-small" data-act="collect" ${gold < 1 ? 'disabled' : ''} id="hb-collect">
+        Collect ${fmt(gold)}
+      </button>
       <button class="btn-small danger" data-act="remove">Remove</button>
     </div>`);
 
   el.objCard.querySelectorAll('[data-dragon]').forEach((n) => {
     n.onclick = (ev) => { ev.stopPropagation(); selectDragon(n.dataset.dragon); };
   });
-  cardActions.move = () => toast('Press and hold the building to drag it');
+  cardActions.collect = () => collectFromHabitat(uid, false);
   cardActions.remove = () => {
     const refund = removeBuilding(state, uid);
     if (refund >= 0) toast(`Removed. +${fmt(refund)} gold back`);
@@ -498,6 +608,23 @@ function renderDecorCard(uid) {
   };
 }
 
+// ---- cave
+function renderCaveCard() {
+  const cave = state.buildings.find((b) => b.type === 'cave');
+  const dragons = state.dragons.length;
+  showCard(`
+    <div class="oc-title">Breeding Cave</div>
+    <div class="oc-sub">${dragons >= 2
+    ? 'Pair two dragons and wait for an egg.'
+    : 'You need two dragons before anything happens in here.'}</div>
+    <div class="oc-actions">
+      <button class="btn-small good" data-act="open" ${cave && dragons >= 2 ? '' : 'disabled'}>
+        ${cave ? 'Open the cave' : 'Not built'}
+      </button>
+    </div>`);
+  cardActions.open = () => setTab('breed');
+}
+
 // ---- hatchery
 function renderHatcheryCard(uid) {
   const waiting = waitingCount(state);
@@ -511,12 +638,12 @@ function renderHatcheryCard(uid) {
     const def = SPECIES[e.species];
     const isReady = eggReady(e);
     return `<div class="egg-chip ${isReady ? 'ready' : ''}" data-hatch="${e.uid}">
-        <img src="${def.egg}" alt="" style="filter:${def.tint || 'none'}">
+        ${eggImg(def)}
         <span class="ec-time">${isReady ? 'Hatch' : `${eggSecondsLeft(e)}s`}</span>
       </div>`;
   }).join('')}</div>` : ''}
     <div class="oc-actions">
-      <button class="btn-small" data-act="buy">Buy egg · ${CONFIG.eggCost}</button>
+      <button class="btn-small" data-act="buy">Buy egg</button>
       <button class="btn-small" data-act="hatch" ${ready.length ? '' : 'disabled'}>
         ${ready.length ? 'Hatch' : eggs.length ? `${Math.min(...eggs.map((e) => eggSecondsLeft(e)))}s` : 'No eggs'}
       </button>
@@ -585,35 +712,26 @@ function renderDragonCard(uid) {
   const need = xpNeed(d.level);
   const pct = d.level >= CONFIG.maxLevel ? 100 : Math.round((d.xp / need) * 100);
   const canFeed = state.food >= CONFIG.feedFood && d.level < CONFIG.maxLevel;
+  const home = habitatOf(state, d.home);
   showCard(`
     <div class="dc-head">
-      <img class="dc-img" src="${def.sprite}" alt="" ${FALLBACK}>
+      ${dragonImg(def, 'dc-img')}
       <div class="dc-info">
         <div class="oc-title">${def.name}</div>
-        <div class="dc-els">${def.elements.map((e) => badge(e)).join('')}</div>
+        <div class="dc-els">${def.elements.map((e) => badge(e)).join('')}${rarityTag(def.rarity)}</div>
         <div class="dc-level">Level ${d.level}${d.level >= CONFIG.maxLevel ? ' (max)' : ''}</div>
         <div class="xp-bar"><i style="width:${pct}%"></i></div>
         <div class="dc-xp">${d.level >= CONFIG.maxLevel ? 'Fully grown' : `${fmt(d.xp)} / ${need} xp`}</div>
       </div>
     </div>
-    <div class="dc-gold"><span class="coin-icon"></span><span id="dc-gold">${fmt(d.gold)}</span>
-      <span class="dc-cap">/ ${fmt(goldCap(d))}</span>
-      <span class="dc-rate">${goldRate(d).toFixed(1)}/s</span></div>
+    <div class="oc-sub">${home ? `Lives in the ${BUILDINGS[home.type].name}` : 'No habitat yet'} ·
+      ${goldRate(d).toFixed(1)} gold/s for its habitat</div>
     <div class="oc-actions">
-      <button class="btn-small" data-act="collect" ${Math.floor(d.gold) < 1 ? 'disabled' : ''} id="dc-collect">
-        Collect ${fmt(d.gold)}
-      </button>
       <button class="btn-small ${canFeed ? 'good' : ''}" data-act="feed" ${canFeed ? '' : 'disabled'}>
         Feed · ${CONFIG.feedFood} food
       </button>
-    </div>
-    <div class="oc-actions">
-      <button class="btn-small" data-act="move">Move to habitat</button>
+      <button class="btn-small" data-act="move">Move</button>
     </div>`);
-  cardActions.collect = () => {
-    collectObject(uid);
-    if (selectedUid === uid) renderDragonCard(uid);
-  };
   cardActions.feed = () => {
     const res = feedDragon(state, uid);
     if (res.error) { toast(res.error); return; }
@@ -664,11 +782,11 @@ function openEggShop(nestUid) {
   const bases = Object.entries(SPECIES).filter(([, d]) => d.elements.length === 1);
   const items = bases.map(([id, def]) => {
     const owned = !!state.codex[id];
-    const cant = state.gold < CONFIG.eggCost;
+    const cant = state.gold < def.eggCost;
     return `<div class="sheet-item ${cant ? 'cant' : ''}" data-pick="${id}">
-      <img src="${def.egg}" alt="" style="filter:${def.tint || 'none'}">
+      ${eggImg(def)}
       <span class="si-name">${def.name}</span>
-      <span class="si-lv">${owned ? 'Owned · ' : ''}${CONFIG.eggCost} gold</span>
+      <span class="si-lv">${owned ? 'Owned · ' : ''}${fmt(def.eggCost)} gold</span>
     </div>`;
   }).join('');
   openSheet('Buy an egg', items, (id) => {
@@ -689,14 +807,14 @@ function openHabitatPicker({ species, title, onPick, current = null }) {
     const elDef = ELEMENTS[def.element];
     const isCurrent = building.uid === current;
     return `<div class="sheet-item ${free ? '' : 'cant'}" data-pick="${building.uid}">
-      <img src="${def.sprite}" alt="" ${FALLBACK}>
+      <img src="${def.sprite}" alt="" style="filter:${def.tint || 'none'}">
       <span class="si-name">${def.name}${isCurrent ? ' · here' : ''}</span>
       <span class="si-lv" style="color:${elDef.deep}">${free ? `${free} of ${cap} free` : 'Full'}</span>
     </div>`;
   }).join('');
   const foot = fits.some((f) => f.free)
     ? ''
-    : `<button class="btn-primary wide" id="pick-build">Build a habitat</button>`;
+    : '<button class="btn-primary wide" id="pick-build">Build a habitat</button>';
   openSheet(title, items || '<p class="sheet-empty">No habitat matches this dragon yet.</p>', (uid) => {
     const target = fits.find((f) => f.building.uid === uid);
     if (!target || !target.free) { toast('That habitat is full'); return; }
@@ -740,12 +858,13 @@ function startHatch(eggUid) {
     onPick: (habUid) => {
       const res = hatch(state, eggUid, habUid);
       if (!res) { toast('Not ready yet'); return; }
-      renderNest();
+      renderBreed();
       renderObjects();
       renderHud();
       if (selectedUid) {
         const b = state.buildings.find((o) => o.uid === selectedUid);
         if (b && b.type === 'nest') renderHatcheryCard(selectedUid);
+        else if (b && b.type === 'cave') renderCaveCard(selectedUid);
         else if (b && BUILDINGS[b.type].element) renderHabitatCard(selectedUid);
       }
       hooks.save?.();
@@ -776,15 +895,26 @@ function bindBuildScreen() {
   });
 }
 
+// The spot under the middle of the screen, or the nearest island to it.
+function viewCenterSpot() {
+  const rect = $('#viewport').getBoundingClientRect();
+  const center = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+  const mid = BUILD_BOUNDS;
+  const island = islandAt(center.x) || ISLANDS
+    .map((is) => ({ is, d: Math.abs(is.x + ISLAND_W / 2 - center.x) }))
+    .sort((a, b) => a.d - b.d)[0].is;
+  return {
+    x: snapX(Math.min(Math.max(center.x, island.x + mid.x1), island.x + mid.x2)),
+    y: snapY(Math.min(Math.max(center.y, mid.y1), mid.y2)),
+  };
+}
+
 function buyAndPlace(type) {
   const def = BUILDINGS[type];
   if (state.gold < def.cost) { toast('Not enough gold'); return; }
-  const vp = $('#viewport');
-  const rect = vp.getBoundingClientRect();
-  const center = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
-  const start = { x: snapX(center.x), y: snapY(center.y) };
-  let spot = placementProblem(state, type, start.x, start.y) ? findFreeSpot(type, start) : start;
-  if (!spot) { toast('No room here. Move the view and try again'); return; }
+  const start = viewCenterSpot();
+  const spot = placementProblem(state, type, start.x, start.y) ? findFreeSpot(type, start) : start;
+  if (!spot) { toast('No room here. Clear some trees or move the view'); return; }
   const res = addBuilding(state, type, spot.x, spot.y);
   if (res.error) { toast(res.error); return; }
   setTab('island');
@@ -792,7 +922,7 @@ function buyAndPlace(type) {
   renderHud();
   selectBuilding(res.building.uid);
   const readyEgg = state.pending.some((e) => eggReady(e));
-  toast(readyEgg && BUILDINGS[type].element
+  toast(readyEgg && def.element
     ? 'Egg ready. Tap the hatchery to hatch it in here'
     : 'Drag it where you want it');
   state.tutorial.built = true;
@@ -800,11 +930,11 @@ function buyAndPlace(type) {
 }
 
 function findFreeSpot(type, start) {
-  for (let ring = 1; ring <= 8; ring += 1) {
+  for (let ring = 1; ring <= 10; ring += 1) {
     for (let a = 0; a < 12; a += 1) {
       const angle = (a / 12) * Math.PI * 2;
-      const x = snapX(start.x + Math.cos(angle) * 100 * ring);
-      const y = snapY(start.y + Math.sin(angle) * 80 * ring);
+      const x = snapX(start.x + Math.cos(angle) * GRID.x * 1.3 * ring);
+      const y = snapY(start.y + Math.sin(angle) * GRID.y * 1.3 * ring);
       if (!placementProblem(state, type, x, y)) return { x, y };
     }
   }
@@ -819,17 +949,27 @@ export function renderBuildScreen() {
     ? `${waiting.length} dragon${waiting.length > 1 ? 's' : ''} waiting for a home: needs ${
       needed.map((e) => `${ELEMENTS[e].name} habitat`).join(' or ')}.`
     : '';
-  el.buildGrid.innerHTML = Object.entries(BUILDINGS)
-    .filter(([, def]) => !def.unique)
-    .map(([type, def]) => {
-      const cant = state.gold < def.cost;
-      return `<button class="build-tile ${cant ? 'cant' : ''}" data-type="${type}">
-        <img class="bt-img" src="${def.sprite}" alt="" ${FALLBACK}>
+
+  const groups = [
+    { label: 'Habitats', types: Object.keys(BUILDINGS).filter((t) => BUILDINGS[t].element) },
+    { label: 'Work', types: ['farm', 'cave'] },
+    { label: 'Decor', types: ['tree'] },
+  ];
+
+  el.buildGrid.innerHTML = groups.map((g) => `
+    <div class="build-group-label">${g.label}</div>
+    ${g.types.map((type) => {
+    const def = BUILDINGS[type];
+    const cant = state.gold < def.cost;
+    const owned = def.unique && state.buildings.some((b) => b.type === type);
+    return `<button class="build-tile ${cant ? 'cant' : ''}${owned ? ' owned' : ''}" data-type="${type}">
+        <img class="bt-img" src="${def.sprite}" alt="" style="filter:${def.tint || 'none'}">
         <span class="bt-name">${def.name}</span>
-        <span class="bt-desc">${def.desc}</span>
+        <span class="bt-desc">${owned ? 'Already built' : def.desc}</span>
         <span class="bt-cost"><span class="coin-icon"></span>${fmt(def.cost)}</span>
       </button>`;
-    }).join('');
+  }).join('')}`).join('');
+
   el.buildGold.textContent = fmt(state.gold);
 }
 
@@ -843,21 +983,23 @@ function bindDock() {
 }
 
 export function setTab(name) {
+  // the breeding screen is reached through a building, so Island stays lit
+  const lit = name === 'breed' ? 'island' : name;
   for (const t of el.dock.querySelectorAll('.tab')) {
-    t.classList.toggle('active', t.dataset.tab === name);
+    t.classList.toggle('active', t.dataset.tab === lit);
   }
   $('#screen-build').hidden = name !== 'build';
-  $('#screen-nest').hidden = name !== 'nest';
+  $('#screen-breed').hidden = name !== 'breed';
   $('#screen-codex').hidden = name !== 'codex';
   closeSheet();
   clearSelection();
   if (name === 'build') renderBuildScreen();
-  if (name === 'nest') renderNest();
+  if (name === 'breed') renderBreed();
   if (name === 'codex') renderCodex();
   if (name === 'island') { renderObjects(); renderHud(); }
 }
 
-// ------------------------------------------------------------------ nest
+// ------------------------------------------------------------------ breeding
 function parentSlot(slot, id) {
   const node = slot === 'a' ? $('#slot-a') : $('#slot-b');
   const img = node.querySelector('img');
@@ -869,15 +1011,20 @@ function parentSlot(slot, id) {
     node.classList.remove('filled');
     return;
   }
+  const def = SPECIES[id];
   img.style.display = 'block';
-  img.onerror = () => { img.onerror = null; img.src = PLACEHOLDER; img.classList.add('is-placeholder'); };
-  img.classList.remove('is-placeholder');
-  img.src = SPECIES[id].sprite;
-  label.textContent = SPECIES[id].name;
+  img.src = def.sprite || PLACEHOLDER;
+  img.style.filter = def.sprite ? 'none'
+    : `sepia(1) saturate(2.4) hue-rotate(${ELEMENTS[def.elements[0]].hue}deg) brightness(1.04)`;
+  label.textContent = def.name;
   node.classList.add('filled');
 }
 
-export function renderNest() {
+export function renderBreed() {
+  // a parent that is no longer in the collection is dropped
+  const owned = new Set(state.dragons.map((d) => d.species));
+  if (selA && !owned.has(selA)) selA = null;
+  if (selB && !owned.has(selB)) selB = null;
   parentSlot('a', selA);
   parentSlot('b', selB);
 
@@ -898,10 +1045,11 @@ export function renderNest() {
     ? preview.map((p) => {
       const known = !!state.codex[p.species];
       const def = SPECIES[p.species];
-      return `<div class="possible-card ${known ? '' : 'locked'}">
-        <img src="${def.sprite}" alt="" ${FALLBACK}>
+      return `<div class="possible-card ${known ? '' : 'locked'}" style="${known ? '' : ''}">
+        ${dragonImg(def)}
         <span class="pc-name">${known ? def.name : '???'}</span>
         <span class="pc-chance">${Math.round(p.chance * 100)}%</span>
+        ${rarityTag(def.rarity)}
       </div>`;
     }).join('')
     : `<span style="font-size:12.5px;color:#8a6338;text-align:center;padding:0 10px">${
@@ -914,26 +1062,24 @@ export function renderNest() {
     ? `A new species is guaranteed within ${Math.max(1, CONFIG.pityBreeds - state.pity)} more breeds`
     : '';
 
-  const eggs = $('#nest-eggs');
+  const eggs = $('#breed-eggs');
   eggs.innerHTML = state.pending.map((e) => {
     const ready = eggReady(e);
     const def = SPECIES[e.species];
     return `<div class="egg-card ${ready ? 'ready' : ''}" data-egg="${e.uid}">
-      <img src="${def.egg}" alt="" style="filter:${def.tint || 'none'}">
+      ${eggImg(def)}
       <span class="egg-time">${ready ? 'Hatch' : `${eggSecondsLeft(e)}s`}</span>
     </div>`;
-  }).join('') || '<span style="font-size:12px;color:#8a6338">No eggs yet</span>';
+  }).join('') || '<span style="font-size:12px;color:#8a6338">No eggs waiting</span>';
 
   $('#btn-breed').disabled = !(selA && selB && preview.length);
 }
 
-function bindSheet() {
-  $('#sheet-close').onclick = closeSheet;
-  el.sheet.addEventListener('click', (e) => { if (e.target === el.sheet) closeSheet(); });
+function bindBreedScreen() {
   $('#slot-a').onclick = () => openParentSheet('a');
   $('#slot-b').onclick = () => openParentSheet('b');
   $('#btn-breed').onclick = doBreed;
-  $('#nest-eggs').addEventListener('click', (e) => {
+  $('#breed-eggs').addEventListener('click', (e) => {
     const card = e.target.closest('[data-egg]');
     if (card) startHatch(card.dataset.egg);
   });
@@ -947,7 +1093,7 @@ function openParentSheet(slot) {
     const picked = (slot === 'a' ? selA : selB) === id;
     const count = state.dragons.filter((d) => d.species === id).length;
     return `<div class="sheet-item ${picked ? 'picked' : ''}" data-pick="${id}">
-      <img src="${def.sprite}" alt="" ${FALLBACK}>
+      ${dragonImg(def)}
       <span class="si-name">${def.name}${count > 1 ? ` ×${count}` : ''}</span>
       <span class="si-lv">${def.elements.map((e) => ELEMENTS[e].name).join(' · ')}</span>
     </div>`;
@@ -955,7 +1101,7 @@ function openParentSheet(slot) {
   openSheet(slot === 'a' ? 'First parent' : 'Second parent', items, (id) => {
     if (slot === 'a') selA = id; else selB = id;
     closeSheet();
-    renderNest();
+    renderBreed();
   });
 }
 
@@ -964,7 +1110,7 @@ function doBreed() {
   if (!res) return;
   if (res.error) { toast(res.error); return; }
   state.tutorial.bred = true;
-  renderNest();
+  renderBreed();
   renderHud();
   hooks.save?.();
   toast(`${SPECIES[res.egg.species].name} egg laid. ${CONFIG.breedSeconds}s to hatch`);
@@ -976,9 +1122,9 @@ export function showReveal(res) {
   el.modal.innerHTML = `
     <div class="modal-card">
       ${res.isNew ? '<div class="modal-badge">New species</div>' : ''}
-      <img class="big" src="${def.sprite}" alt="" ${FALLBACK}>
+      <div class="reveal-wrap">${dragonImg(def, 'big')}</div>
       <h2>${def.name}</h2>
-      <div class="modal-els">${def.elements.map((e) => badge(e)).join('')}</div>
+      <div class="modal-els">${def.elements.map((e) => badge(e)).join('')}${rarityTag(def.rarity)}</div>
       <p>${def.blurb}</p>
       ${res.housed
     ? '<p class="modal-ok">Moved into its new habitat.</p>'
@@ -989,40 +1135,62 @@ export function showReveal(res) {
 }
 
 // ------------------------------------------------------------------ codex
+function bindSheet() {
+  $('#sheet-close').onclick = closeSheet;
+  el.sheet.addEventListener('click', (e) => { if (e.target === el.sheet) closeSheet(); });
+}
+
 export function renderCodex() {
   $('#codex-count').textContent = `${codexCount(state)} / ${totalSpecies()}`;
-  const list = Object.entries(SPECIES)
-    .sort((a, b) => a[1].tier - b[1].tier || a[1].name.localeCompare(b[1].name));
+  const filters = [
+    { id: 'all', label: 'All' },
+    ...ELEMENT_ORDER.map((e) => ({ id: e, label: ELEMENTS[e].name })),
+    { id: 'rare', label: 'Rare+' },
+  ];
+  $('#codex-filter').innerHTML = filters.map((f) => `
+    <button class="filter-chip${codexFilter === f.id ? ' on' : ''}" data-filter="${f.id}">${f.label}</button>`)
+    .join('');
+  $('#codex-filter').querySelectorAll('[data-filter]').forEach((b) => {
+    b.onclick = () => { codexFilter = b.dataset.filter; renderCodex(); };
+  });
+
+  let list = Object.entries(SPECIES);
+  if (codexFilter === 'rare') list = list.filter(([, d]) => d.rarity !== 'Common');
+  else if (codexFilter !== 'all') list = list.filter(([, d]) => d.elements.includes(codexFilter));
+  list.sort((a, b) => a[1].tier - b[1].tier || a[1].name.localeCompare(b[1].name));
+
   $('#codex-grid').innerHTML = list.map(([id, def]) => {
     const known = !!state.codex[id];
     return `<div class="codex-card ${known ? '' : 'locked'}">
-      <img src="${def.sprite}" alt="" ${FALLBACK}>
+      ${dragonImg(def)}
       <span class="cc-name">${known ? def.name : '???'}</span>
-      <span class="cc-els">${known ? def.elements.map((e) => badge(e)).join('') : ''}</span>
+      <span class="cc-els">${def.elements.map((e) => badge(e)).join('')}</span>
+      <span class="cc-rar" style="color:${RARITY[def.rarity].deep}">${def.rarity}</span>
     </div>`;
-  }).join('');
+  }).join('') || '<p class="sheet-empty">Nothing here yet.</p>';
 }
 
-// ------------------------------------------------------------------ live card refresh
+// ------------------------------------------------------------------ live refresh
 export function tickCard() {
   if (!selectedUid || el.objCard.hidden) return;
   const b = state.buildings.find((o) => o.uid === selectedUid);
   if (b) {
     if (b.type === 'nest') tickHatcheryCard();
     else if (BUILDINGS[b.type].farm && b.crop) tickFarmCard(b);
+    else if (BUILDINGS[b.type].element) tickHabitatCard(b);
     return;
   }
-  const d = state.dragons.find((o) => o.uid === selectedUid);
-  if (d) {
-    const goldEl = el.objCard.querySelector('#dc-gold');
-    if (goldEl) goldEl.textContent = fmt(d.gold);
-    const btn = el.objCard.querySelector('#dc-collect');
-    if (btn) {
-      const n = Math.floor(d.gold);
-      btn.disabled = n < 1;
-      btn.textContent = `Collect ${fmt(n)}`;
-    }
-  }
+}
+
+function tickHabitatCard(b) {
+  const goldEl = el.objCard.querySelector('#hb-gold');
+  if (goldEl) goldEl.textContent = fmt(b.gold || 0);
+  const btn = el.objCard.querySelector('#hb-collect');
+  if (!btn) return;
+  const n = Math.floor(b.gold || 0);
+  btn.disabled = n < 1;
+  const text = `Collect ${fmt(n)}`;
+  if (btn.textContent.trim() !== text) btn.textContent = text;
 }
 
 function tickHatcheryCard() {
@@ -1060,9 +1228,9 @@ function tickFarmCard(b) {
   if (sub && sub.textContent !== subText) sub.textContent = subText;
 }
 
-export function tickNestTimers() {
-  const eggs = $('#nest-eggs');
-  if (!eggs || $('#screen-nest').hidden) return;
+export function tickBreedTimers() {
+  const eggs = $('#breed-eggs');
+  if (!eggs || $('#screen-breed').hidden) return;
   for (const card of eggs.querySelectorAll('[data-egg]')) {
     const egg = state.pending.find((e) => e.uid === card.dataset.egg);
     if (!egg) continue;
@@ -1081,27 +1249,29 @@ function bindMisc() {
     b.onclick = () => setTab('island');
   });
   $('#btn-settings').onclick = () => {
+    const cleared = state.cleared || 0;
     el.modal.hidden = false;
     el.modal.innerHTML = `
       <div class="modal-card">
         <h2>Dragon Tales</h2>
-        <p>Proof of concept. Your island saves automatically on this device.</p>
+        <p>Your islands save automatically on this device.</p>
         <p style="font-size:12px;color:#a07840">
-          ${state.dragons.length} dragons · ${state.buildings.length} buildings ·
-          ${fmt(state.gold)} gold · ${fmt(state.food)} food
+          ${state.dragons.length} dragons · ${codexCount(state)} of ${totalSpecies()} species ·
+          ${state.buildings.length} buildings<br>
+          ${fmt(state.gold)} gold · ${fmt(state.food)} food · ${cleared} trees cleared
         </p>
         <button class="btn-primary wide" id="set-close" style="margin-bottom:8px">Keep playing</button>
         <button class="btn-small danger" id="set-reset" style="width:100%">Start a new island</button>
       </div>`;
     $('#set-close').onclick = () => { el.modal.hidden = true; el.modal.innerHTML = ''; };
     $('#set-reset').onclick = () => {
-      if (!confirm('Wipe this island and start over?')) return;
+      if (!confirm('Wipe everything and start over?')) return;
       hooks.reset?.();
     };
   };
   setInterval(() => {
     updateBubbles();
-    tickNestTimers();
+    tickBreedTimers();
   }, 1000);
 }
 

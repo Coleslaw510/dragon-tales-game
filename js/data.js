@@ -1,155 +1,215 @@
-// Dragon Tales — content. Everything here is authored data, not logic.
-// Adding a dragon or a building means adding one entry and one image.
+// Dragon Tales — content. Authored data, no logic.
 
-// The island plate is 1.33x wider than the art file, so buildings read smaller
-// against it and there is room for a full island of habitats.
-export const WORLD = { width: 1600, height: 2844 };
+// ------------------------------------------------------------------ world
+// Three islands side by side. Each plate is 1600 x 2844; the gap is sky.
+export const ISLAND_W = 1600;
+export const ISLAND_H = 2844;
+export const ISLAND_GAP = 600;
 
-// Grass the player can build on, in world pixels.
-// Buildings snap to this grid, which keeps the island tidy.
-export const GRID = { x: 80, y: 70 };
+export const ISLANDS = [
+  { id: 'home', name: 'Home Island', x: 0, wild: false },
+  { id: 'wild1', name: 'Wildwood', x: ISLAND_W + ISLAND_GAP, wild: true },
+  { id: 'wild2', name: 'Tangleroot', x: (ISLAND_W + ISLAND_GAP) * 2, wild: true },
+];
 
-export const BUILD_BOUNDS = { x1: 175, y1: 445, x2: 1430, y2: 1775 };
-
-export const ELEMENTS = {
-  fire:   { name: 'Fire',   color: '#f0562f', deep: '#a32b12' },
-  water:  { name: 'Water',  color: '#2f8ff0', deep: '#12509e' },
-  nature: { name: 'Nature', color: '#4caf3f', deep: '#1f6b1c' },
-  air:    { name: 'Air',    color: '#6cc9e8', deep: '#2b7d99' },
-  light:  { name: 'Light',  color: '#f2b632', deep: '#a87400' },
-  dark:   { name: 'Dark',   color: '#8a5ad6', deep: '#4a2a8a' },
+export const WORLD = {
+  width: (ISLAND_W + ISLAND_GAP) * ISLANDS.length - ISLAND_GAP,
+  height: ISLAND_H,
 };
 
-export const ELEMENT_ORDER = ['fire', 'water', 'nature', 'air', 'light', 'dark'];
+// Buildable grass on one island, in island-local pixels.
+export const GRID = { x: 80, y: 70 };
+export const BUILD_BOUNDS = { x1: 175, y1: 445, x2: 1430, y2: 1775 };
 
-// 24x24 icon paths, filled white.
+// Trees block building on the wild islands until you pay to clear them.
+export const TREE = { cost: 150, r: 72, sprite: 'art/build/tree.png' };
+
+// ------------------------------------------------------------------ elements
+// The ten base elements. Hues are used to tint art-less dragons and eggs.
+export const ELEMENTS = {
+  fire:      { name: 'Fire',      color: '#f0562f', deep: '#a32b12', hue: 0 },
+  water:     { name: 'Water',     color: '#2f8ff0', deep: '#12509e', hue: 205 },
+  earth:     { name: 'Earth',     color: '#a97b4a', deep: '#6b4522', hue: 32 },
+  air:       { name: 'Air',       color: '#6cc9e8', deep: '#2b7d99', hue: 190 },
+  lightning: { name: 'Lightning', color: '#f5c518', deep: '#9a7600', hue: 52 },
+  plant:     { name: 'Plant',     color: '#4caf3f', deep: '#1f6b1c', hue: 100 },
+  ice:       { name: 'Ice',       color: '#7fd8ef', deep: '#2c7d94', hue: 175 },
+  light:     { name: 'Light',     color: '#f2b632', deep: '#a87400', hue: 45 },
+  metal:     { name: 'Metal',     color: '#8d9aa8', deep: '#4a5560', hue: 215 },
+  star:      { name: 'Star',      color: '#9b6be0', deep: '#4a2a8a', hue: 285 },
+};
+
+export const ELEMENT_ORDER = [
+  'fire', 'water', 'earth', 'air', 'lightning', 'plant', 'ice', 'light', 'metal', 'star',
+];
+
+// 24x24 icon paths.
 export const ELEMENT_ICON = {
   fire: 'M12 2c2.6 4.4 6 6.4 6 10.4A6 6 0 0 1 6 12.4c0-1.9 1-3.2 2-4.2 0 1.9.9 2.9 1.9 2.9C8.9 7.6 10.8 4.4 12 2z',
   water: 'M12 2.2s6.8 7.6 6.8 11.6a6.8 6.8 0 0 1-13.6 0C5.2 9.8 12 2.2 12 2.2z',
-  nature: 'M20.5 3.5c-9.8 0-16 4.8-16 11.4 0 2 .9 3.8.9 3.8s8.2.6 12.2-4.2c2.4-2.9 2.9-7.1 2.9-11z',
+  earth: 'M2.5 20.5 8 9.5l3.4 5.6 2.1-3.1 8 8.5z',
   air: 'M3 8h11.5a2.8 2.8 0 1 0-2.8-2.8M3 12h14.5a2.8 2.8 0 1 1-2.8 2.8M3 16.2h8a2.3 2.3 0 1 1-2.3 2.3',
+  lightning: 'M13.6 1.5 3.8 13.4h5.7l-1.6 9.1 10.3-12.2h-6z',
+  plant: 'M20.5 3.5c-9.8 0-16 4.8-16 11.4 0 2 .9 3.8.9 3.8s8.2.6 12.2-4.2c2.4-2.9 2.9-7.1 2.9-11z',
+  ice: 'M12 2v20M3.5 7l17 10M20.5 7l-17 10M9.5 4l2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5M3.2 11.5 6.6 12l-1 3.4M20.8 11.5 17.4 12l1 3.4M3.2 12.5 6.6 12M20.8 12.5 17.4 12',
   light: 'M12 6.4a5.6 5.6 0 1 0 0 11.2 5.6 5.6 0 0 0 0-11.2zM12 1v2.6M12 20.4V23M1 12h2.6M20.4 12H23M4.2 4.2l1.9 1.9M17.9 17.9l1.9 1.9M19.8 4.2l-1.9 1.9M6.1 17.9l-1.9 1.9',
-  dark: 'M20.6 14.4A8.8 8.8 0 0 1 9.6 3.4a9.2 9.2 0 1 0 11 11z',
+  metal: 'M12 2.2 20 7v10l-8 4.8L4 17V7z',
+  star: 'M12 2.4l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8-6.1-3.4-6.1 3.4 1.4-6.8L2.2 9.5l6.9-.8z',
 };
 
-// ---------------------------------------------------------------- species
-export const SPECIES = {
-  ember_drake: {
-    name: 'Fire Dragon', elements: ['fire'], tier: 1,
-    sprite: 'art/build/dragon-fire.png', egg: 'art/build/egg-fire.png',
-    blurb: 'Hatches warm. Sleeps in the ash pits.', rate: 1,
-  },
-  tide_drake: {
-    name: 'Water Dragon', elements: ['water'], tier: 1,
-    sprite: 'art/build/dragon-water.png', egg: 'art/build/egg-fire.png', tint: 'hue-rotate(168deg) saturate(1.35)',
-    blurb: 'Counts raindrops on the pond. All of them.', rate: 1,
-  },
-  verdant_wyrm: {
-    name: 'Nature Dragon', elements: ['nature'], tier: 1,
-    sprite: 'art/build/dragon-nature.png', egg: 'art/build/egg-nature.png',
-    blurb: 'Grows a new leaf for every friend it makes.', rate: 1,
-  },
-  sky_drake: {
-    name: 'Air Dragon', elements: ['air'], tier: 1,
-    sprite: 'art/build/dragon-air.png', egg: 'art/build/egg-fire.png', tint: 'hue-rotate(150deg) saturate(1.1) brightness(1.12)',
-    blurb: 'Never lands on the same rock twice.', rate: 1,
-  },
-  sunscale: {
-    name: 'Light Dragon', elements: ['light'], tier: 2,
-    sprite: 'art/build/dragon-light.png', egg: 'art/build/egg-fire.png', tint: 'saturate(1.5) brightness(1.08)',
-    blurb: 'The island gets brighter wherever it stands.', rate: 2.2,
-  },
-  shadow_drake: {
-    name: 'Dark Dragon', elements: ['dark'], tier: 2,
-    sprite: 'art/build/dragon-dark.png', egg: 'art/build/egg-fire.png', tint: 'hue-rotate(238deg) saturate(1.05)',
-    blurb: 'Polite. Arrives without a sound and leaves the same way.', rate: 2.2,
-  },
+// icons drawn with strokes rather than fills
+export const STROKE_ICONS = new Set(['air', 'light', 'ice']);
 
-  // ---- hybrids
-  steam_drake: {
-    name: 'Steam Dragon', elements: ['fire', 'water'], tier: 2,
-    sprite: 'art/build/dragon-steam-drake.png', egg: 'art/build/egg-fire.png',
-    tint: 'hue-rotate(120deg) saturate(0.8) brightness(1.15)',
-    blurb: 'Sleeps in the hot springs. Fogs up the whole habitat.', rate: 1.8,
-  },
-  mist_wyrm: {
-    name: 'Mist Dragon', elements: ['water', 'air'], tier: 2,
-    sprite: 'art/build/dragon-mist-wyrm.png', egg: 'art/build/egg-fire.png',
-    tint: 'hue-rotate(190deg) saturate(0.7) brightness(1.2)',
-    blurb: 'Half dragon, half weather. Drifts in around dawn.', rate: 1.8,
-  },
-  cinder_wyrm: {
-    name: 'Cinder Dragon', elements: ['fire', 'dark'], tier: 2,
-    sprite: 'art/build/dragon-cinder-wyrm.png', egg: 'art/build/egg-fire.png',
-    tint: 'hue-rotate(300deg) saturate(1.2)',
-    blurb: 'Leaves a warm ash footprint wherever it lands.', rate: 2,
-  },
-  bloom_drake: {
-    name: 'Bloom Dragon', elements: ['nature', 'light'], tier: 2,
-    sprite: 'art/build/dragon-bloom-drake.png', egg: 'art/build/egg-nature.png',
-    tint: 'saturate(1.3) brightness(1.1)',
-    blurb: 'Flowers open when it walks past. It takes the long way.', rate: 2,
-  },
-  gale_drake: {
-    name: 'Gale Dragon', elements: ['air', 'light'], tier: 1,
-    sprite: 'art/build/dragon-gale-drake.png', egg: 'art/build/egg-fire.png',
-    tint: 'hue-rotate(140deg) saturate(0.6) brightness(1.25)',
-    blurb: 'Fast enough that the island feels quiet when it rests.', rate: 1.2,
-  },
-  thornback: {
-    name: 'Thorn Dragon', elements: ['nature', 'dark'], tier: 2,
-    sprite: 'art/build/dragon-thornback.png', egg: 'art/build/egg-nature.png',
-    tint: 'hue-rotate(260deg) saturate(0.9)',
-    blurb: 'Grumpy, prickly, and secretly fond of the pond.', rate: 2,
-  },
+// ------------------------------------------------------------------ rarity
+export const RARITY = {
+  Common:    { label: 'Common',    color: '#7a8a99', deep: '#4a5560', weight: 1 },
+  Rare:      { label: 'Rare',      color: '#3f8fd0', deep: '#1c5480', weight: 0.16 },
+  Epic:      { label: 'Epic',      color: '#9b5bd8', deep: '#5a2b8c', weight: 0.04 },
+  Legendary: { label: 'Legendary', color: '#e0a020', deep: '#8a5a00', weight: 0.012 },
 };
 
-export const STARTERS = ['ember_drake', 'verdant_wyrm'];
+// Pairs whose second variant is Legendary rather than Epic.
+const LEGENDARY_PAIRS = new Set([
+  'fire+light', 'fire+metal', 'fire+star', 'water+star', 'earth+lightning',
+  'earth+light', 'earth+star', 'air+light', 'lightning+star', 'plant+light', 'metal+star',
+]);
 
-// ---------------------------------------------------------------- buildings
+// ------------------------------------------------------------------ species
+// Base dragons: named after their element, nothing else.
+const BASE = {
+  fire: { sprite: 'art/build/dragon-fire.png', egg: 'art/build/egg-fire.png', rate: 1.0, blurb: 'Hatches warm. Sleeps in the ash pits.' },
+  water: { sprite: 'art/build/dragon-water.png', egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(168deg) saturate(1.35)', rate: 1.0, blurb: 'Counts raindrops on the pond. All of them.' },
+  earth: { sprite: null, egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(20deg) saturate(0.75) brightness(0.9)', rate: 1.1, blurb: 'Sits very still. Occasionally grows a hill.' },
+  air: { sprite: 'art/build/dragon-air.png', egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(150deg) saturate(1.1) brightness(1.12)', rate: 1.0, blurb: 'Never lands on the same rock twice.' },
+  lightning: { sprite: null, egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(48deg) saturate(2) brightness(1.15)', rate: 1.3, blurb: 'Hums faintly. Do not hold the egg.' },
+  plant: { sprite: 'art/build/dragon-nature.png', egg: 'art/build/egg-nature.png', rate: 1.0, blurb: 'Grows a new leaf for every friend it makes.' },
+  ice: { sprite: null, egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(180deg) saturate(0.6) brightness(1.2)', rate: 1.2, blurb: 'Keeps the habitat pleasantly chilly.' },
+  light: { sprite: 'art/build/dragon-light.png', egg: 'art/build/egg-fire.png', eggTint: 'saturate(1.5) brightness(1.08)', rate: 1.4, blurb: 'The island gets brighter wherever it stands.' },
+  metal: { sprite: null, egg: 'art/build/egg-fire.png', eggTint: 'saturate(0.15) brightness(1.05)', rate: 1.3, blurb: 'Clanks when happy. Clanks when sad.' },
+  star: { sprite: null, egg: 'art/build/egg-fire.png', eggTint: 'hue-rotate(260deg) saturate(1.3)', rate: 1.6, blurb: 'Arrives at night, leaves before breakfast.' },
+};
+
+// Combo art that already exists, keyed by "a+b" of the rare variant.
+const COMBO_ART = {
+  'fire+water': 'art/build/dragon-steam-drake.png',
+  'water+air': 'art/build/dragon-mist-wyrm.png',
+  'plant+light': 'art/build/dragon-bloom-drake.png',
+  'air+light': 'art/build/dragon-gale-drake.png',
+};
+
+const pairKey = (a, b) => [a, b].sort().join('+');
+
+const BLURBS = [
+  'Two natures, one very confused dragon.',
+  'Born in the space between two elements.',
+  'Smells faintly of both parents. Mostly trouble.',
+  'Half of one thing, half of another, all appetite.',
+  'Impossible on paper. Extremely real at breakfast.',
+  'The island is still deciding what to make of it.',
+];
+
+function buildSpecies() {
+  const out = {};
+
+  for (const el of ELEMENT_ORDER) {
+    const b = BASE[el];
+    out[el] = {
+      name: `${ELEMENTS[el].name} Dragon`,
+      elements: [el],
+      rarity: 'Common',
+      tier: 1,
+      sprite: b.sprite,
+      egg: b.egg,
+      eggTint: b.eggTint || null,
+      rate: b.rate,
+      eggCost: 100 + ELEMENT_ORDER.indexOf(el) * 15,
+      blurb: b.blurb,
+    };
+  }
+
+  let n = 0;
+  for (let i = 0; i < ELEMENT_ORDER.length; i += 1) {
+    for (let j = i + 1; j < ELEMENT_ORDER.length; j += 1) {
+      const a = ELEMENT_ORDER[i];
+      const b = ELEMENT_ORDER[j];
+      const key = pairKey(a, b);
+      const baseRate = (BASE[a].rate + BASE[b].rate) / 2;
+      const label = `${ELEMENTS[a].name} + ${ELEMENTS[b].name}`;
+      const art = COMBO_ART[key] || null;
+
+      out[`${a}-${b}-r`] = {
+        name: `${label} Dragon`,
+        elements: [a, b],
+        rarity: 'Rare',
+        tier: 2,
+        sprite: art,
+        egg: BASE[a].egg,
+        eggTint: BASE[a].eggTint,
+        rate: +(baseRate * 1.6).toFixed(2),
+        blurb: BLURBS[n % BLURBS.length],
+      };
+      out[`${a}-${b}-e`] = {
+        name: `${label} Dragon`,
+        elements: [a, b],
+        rarity: LEGENDARY_PAIRS.has(key) ? 'Legendary' : 'Epic',
+        tier: 3,
+        sprite: null,
+        egg: BASE[a].egg,
+        eggTint: BASE[a].eggTint,
+        rate: +(baseRate * 2.4).toFixed(2),
+        blurb: BLURBS[(n + 3) % BLURBS.length],
+      };
+      n += 1;
+    }
+  }
+  return out;
+}
+
+export const SPECIES = buildSpecies();
+
+export const STARTERS = ['fire', 'plant'];
+
+// ------------------------------------------------------------------ buildings
 // w is display width in world pixels at zoom 1. Nothing here earns gold:
-// only dragons do, and only once they live in a habitat.
+// only dragons do, and their gold pools in the habitat they live in.
+const HABITAT = (element, cost, sprite, tint) => ({
+  name: `${ELEMENTS[element].name} Habitat`,
+  sprite,
+  tint: tint || null,
+  cost,
+  element,
+  w: 250,
+  r: 86,
+  cap: 2,
+  desc: `Home for two ${ELEMENTS[element].name.toLowerCase()} dragons.`,
+});
+
 export const BUILDINGS = {
   nest: {
     name: 'Hatchery', sprite: 'art/build/building-hatchery.png', cost: 0, unique: true,
     w: 250, r: 84,
     desc: 'Buy eggs here and choose which habitat each hatchling moves into.',
   },
-  'habitat-fire': {
-    name: 'Fire Habitat', sprite: 'art/build/habitat-fire.png', cost: 180,
-    element: 'fire', w: 250, r: 86, cap: 2,
-    desc: 'Home for two fire dragons.',
-  },
-  'habitat-water': {
-    name: 'Water Habitat', sprite: 'art/build/habitat-water.png', cost: 180,
-    element: 'water', w: 250, r: 86, cap: 2,
-    desc: 'Home for two water dragons.',
-  },
-  'habitat-nature': {
-    name: 'Nature Habitat', sprite: 'art/build/habitat-nature.png', cost: 180,
-    element: 'nature', w: 250, r: 86, cap: 2,
-    desc: 'Home for two nature dragons.',
-  },
-  'habitat-air': {
-    name: 'Air Habitat', sprite: 'art/build/habitat-air.png', cost: 220,
-    element: 'air', w: 250, r: 86, cap: 2,
-    desc: 'Home for two air dragons.',
-  },
-  'habitat-light': {
-    name: 'Light Habitat', sprite: 'art/build/habitat-light.png', cost: 260,
-    element: 'light', w: 250, r: 86, cap: 2,
-    desc: 'Home for two light dragons.',
-  },
-  'habitat-dark': {
-    name: 'Dark Habitat', sprite: 'art/build/habitat-dark.png', cost: 260,
-    element: 'dark', w: 250, r: 86, cap: 2,
-    desc: 'Home for two dark dragons.',
+  cave: {
+    name: 'Breeding Cave', sprite: 'art/build/building-breeding-cave.png', cost: 500, unique: true,
+    w: 260, r: 88,
+    desc: 'Pair two dragons and wait for an egg.',
   },
   farm: {
     name: 'Food Farm', sprite: 'art/build/building-food-farm.png', cost: 300,
     w: 250, r: 86, farm: true,
     desc: 'Grow food here, then feed your dragons to level them up.',
   },
+  'habitat-fire': HABITAT('fire', 180, 'art/build/habitat-fire.png'),
+  'habitat-water': HABITAT('water', 180, 'art/build/habitat-water.png'),
+  'habitat-earth': HABITAT('earth', 200, 'art/build/habitat-fire.png', 'hue-rotate(20deg) saturate(0.55) brightness(0.95)'),
+  'habitat-air': HABITAT('air', 220, 'art/build/habitat-air.png'),
+  'habitat-lightning': HABITAT('lightning', 260, 'art/build/habitat-fire.png', 'hue-rotate(45deg) saturate(1.9) brightness(1.15)'),
+  'habitat-plant': HABITAT('plant', 180, 'art/build/habitat-nature.png'),
+  'habitat-ice': HABITAT('ice', 260, 'art/build/habitat-water.png', 'hue-rotate(-25deg) saturate(0.5) brightness(1.2)'),
+  'habitat-light': HABITAT('light', 300, 'art/build/habitat-light.png'),
+  'habitat-metal': HABITAT('metal', 300, 'art/build/habitat-dark.png', 'saturate(0.15) brightness(1.25)'),
+  'habitat-star': HABITAT('star', 360, 'art/build/habitat-dark.png'),
   tree: {
     name: 'Palm', sprite: 'art/build/tree.png', cost: 45,
     w: 155, r: 46, decor: true,
@@ -157,34 +217,24 @@ export const BUILDINGS = {
   },
 };
 
-// ---------------------------------------------------------------- crops
-// Gold in, food out. Longer crops are cheaper per food.
+// ------------------------------------------------------------------ crops
 export const CROPS = {
-  sunberry: {
-    name: 'Sunberries', cost: 30, seconds: 25, food: 8,
-    color: '#f2b632', desc: 'Quick. Eight food.',
-  },
-  honeydew: {
-    name: 'Honeydew', cost: 80, seconds: 70, food: 26,
-    color: '#4caf3f', desc: 'Twenty-six food.',
-  },
-  emberfruit: {
-    name: 'Emberfruit', cost: 200, seconds: 200, food: 80,
-    color: '#f0562f', desc: 'Eighty food. Worth the wait.',
-  },
+  sunberry: { name: 'Sunberries', cost: 30, seconds: 25, food: 8, color: '#f2b632', desc: 'Quick. Eight food.' },
+  honeydew: { name: 'Honeydew', cost: 80, seconds: 70, food: 26, color: '#4caf3f', desc: 'Twenty-six food.' },
+  emberfruit: { name: 'Emberfruit', cost: 200, seconds: 200, food: 80, color: '#f0562f', desc: 'Eighty food. Worth the wait.' },
 };
 
 export const CONFIG = {
   goldPerSecondPerRate: 0.5,
-  goldCapPerDragon: 60,
+  // a habitat holds far more than a single dragon ever did
+  habitatGoldCap: 200,
+  habitatGoldCapPerLevel: 12,
   breedSeconds: 25,
   eggSeconds: 20,
-  eggCost: 110,
   tickMs: 400,
   pityBreeds: 4,
-  startGold: 700,
+  startGold: 900,
   refundPct: 0.5,
-  // feeding
   feedFood: 5,
   feedXp: 12,
   xpBase: 20,
@@ -192,4 +242,5 @@ export const CONFIG = {
   maxLevel: 20,
   levelRateStep: 0.12,
   levelCapStep: 0.08,
+  treesPerWildIsland: 40,
 };

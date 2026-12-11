@@ -16,11 +16,10 @@
 <body>
 <div id="app">
 
-  <!-- ============ ISLAND ============ -->
+  <!-- ============ ISLANDS ============ -->
   <div id="viewport">
     <div id="world">
-      <img id="terrain" src="art/build/terrain.jpg" alt="" draggable="false">
-      <div id="grid"></div>
+      <div id="islands"></div>
       <div id="objects"></div>
     </div>
   </div>
@@ -46,6 +45,9 @@
 
   <button id="btn-collect-all" class="pill-btn" hidden>Collect <span id="collect-all-amount"></span></button>
 
+  <!-- island switcher -->
+  <nav id="island-bar" aria-label="Islands"></nav>
+
   <!-- ============ SELECTED OBJECT CARD ============ -->
   <div id="obj-card" hidden></div>
 
@@ -59,10 +61,6 @@
       <svg viewBox="0 0 24 24"><path d="M4 20V10l8-6 8 6v10h-6v-6h-4v6H4z"/></svg>
       <span>Build</span>
       <i class="tab-dot" id="build-dot" hidden></i>
-    </button>
-    <button class="tab" data-tab="nest">
-      <svg viewBox="0 0 24 24"><path d="M12 2c3.3 0 6 4 6 8.5S15.3 22 12 22s-6-7-6-11.5S8.7 2 12 2z"/></svg>
-      <span>Nest</span>
     </button>
     <button class="tab" data-tab="codex">
       <svg viewBox="0 0 24 24"><path d="M12 5.2C10 3.7 7.3 3.3 4 3.8v15.4c3.3-.5 6-.1 8 1.4 2-1.5 4.7-1.9 8-1.4V3.8c-3.3-.5-6-.1-8 1.4z"/></svg>
@@ -82,11 +80,11 @@
     <div class="build-grid" id="build-grid"></div>
   </section>
 
-  <!-- ============ NEST SCREEN ============ -->
-  <section id="screen-nest" class="screen" hidden>
+  <!-- ============ BREEDING SCREEN (opened from the cave) ============ -->
+  <section id="screen-breed" class="screen" hidden>
     <div class="screen-head">
-      <button class="back-btn" data-close="nest">‹</button>
-      <div class="plaque small">Nest</div>
+      <button class="back-btn" data-close="breed">‹</button>
+      <div class="plaque small">Breeding Cave</div>
       <div class="spacer"></div>
     </div>
 
@@ -106,7 +104,8 @@
       <div class="pity-note" id="pity-note"></div>
     </div>
 
-    <div class="nest-eggs" id="nest-eggs"></div>
+    <div class="nest-eggs" id="breed-eggs"></div>
+    <p class="breed-hint">Eggs wait in the hatchery. Tap one there to choose a habitat.</p>
     <button class="btn-primary wide" id="btn-breed" disabled>Breed</button>
   </section>
 
@@ -117,6 +116,7 @@
       <div class="plaque small">Codex</div>
       <div class="codex-count" id="codex-count">0 / 0</div>
     </div>
+    <div class="codex-filter" id="codex-filter"></div>
     <div class="codex-grid" id="codex-grid"></div>
   </section>
 

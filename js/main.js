@@ -1,8 +1,8 @@
 // Dragon Tales — boot and loop.
 
-import { SPECIES, BUILDINGS, CONFIG, GRID, WORLD } from './data.js';
+import { SPECIES, BUILDINGS, CONFIG, WORLD, ISLANDS, ISLAND_W } from './data.js';
 import { loadGame, saveGame, wipeSave, tick, newGame, assignHomes } from './state.js';
-import { initCamera, attachGestures, camera, recalcLimits } from './world.js';
+import { initCamera, attachGestures, camera, recalcLimits, centerOn } from './world.js';
 import * as ui from './ui.js';
 
 const viewport = document.querySelector('#viewport');
@@ -10,14 +10,16 @@ const worldEl = document.querySelector('#world');
 
 let state = loadGame();
 assignHomes(state);
+tick(state);
 
 // keep the DOM in sync with the data sizes
 worldEl.style.width = `${WORLD.width}px`;
 worldEl.style.height = `${WORLD.height}px`;
-document.querySelector('#grid').style.backgroundSize = `${GRID.x}px ${GRID.y}px`;
 
 initCamera(viewport, worldEl);
 recalcLimits();
+// start on the home island, not the middle of the sky
+centerOn(ISLANDS[0].x + ISLAND_W / 2, 1120, camera.fitScale * 1.35);
 
 ui.initUI(state, {
   save: () => saveGame(state),
@@ -48,12 +50,13 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', () => saveGame(state));
 
-// preload art so nothing pops in mid-session
+// preload art so nothing pops in mid-session (nulls = not drawn yet)
 (function preload() {
   const urls = new Set();
   for (const d of Object.values(SPECIES)) { urls.add(d.sprite); urls.add(d.egg); }
   for (const b of Object.values(BUILDINGS)) urls.add(b.sprite);
   for (const url of urls) {
+    if (!url) continue;
     const img = new Image();
     img.src = url;
   }
@@ -67,7 +70,7 @@ setTimeout(() => {
   } else if (state.dragons.some((d) => !d.home)) {
     ui.toast('A dragon needs a habitat. Open Build');
   } else {
-    ui.toast('Tap a full coin bubble to collect');
+    ui.toast('Gold pools in the habitat. Tap it to collect');
   }
 }, 1400);
 

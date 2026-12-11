@@ -1,6 +1,6 @@
 // Dragon Tales — camera: pan, pinch zoom, double-tap zoom, screen/world conversion.
 
-import { WORLD } from './data.js';
+import { WORLD, ISLAND_W, ISLAND_H } from './data.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -35,9 +35,9 @@ export function recalcLimits() {
   if (!viewportEl) return;
   const vw = viewportEl.clientWidth;
   const vh = viewportEl.clientHeight;
-  // The furthest out is the whole island on screen; the furthest in is deep
-  // enough to see single tiles.
-  camera.fitScale = Math.min(vw / WORLD.width, vh / WORLD.height);
+  // The furthest out is one whole island on screen (the other islands are a
+  // pan away); the furthest in is deep enough to see single tiles.
+  camera.fitScale = Math.min(vw / ISLAND_W, vh / ISLAND_H);
   camera.minScale = camera.fitScale;
   camera.maxScale = Math.max(camera.fitScale * 9, 2.4);
   camera.scale = clamp(camera.scale, camera.minScale, camera.maxScale);
@@ -165,7 +165,7 @@ export function attachGestures(shouldPan) {
     }
 
     // double tap on empty island zooms in / back out
-    if (e.type === 'pointerup' && !e.target.closest('.building, .dragon')) {
+    if (e.type === 'pointerup' && !e.target.closest('.building, .dragon, .tree')) {
       const now = Date.now();
       const near = Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30;
       if (now - lastTap.t < 300 && near) {

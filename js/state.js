@@ -1,31 +1,68 @@
-// Dragon Tales — state, persistence, economy, farms, breeding. No DOM in here.
+// Dragon Tales — state, persistence, economy, farms, islands, breeding. No DOM.
 
 import {
-  SPECIES, BUILDINGS, CROPS, CONFIG, GRID, STARTERS, BUILD_BOUNDS,
+  SPECIES, BUILDINGS, CROPS, CONFIG, GRID, STARTERS, BUILD_BOUNDS, ISLANDS,
+  ISLAND_W, TREE, RARITY,
 } from './data.js';
 
-const SAVE_KEY = 'dragontales.save.v4';
+const SAVE_KEY = 'dragontales.save.v5';
 let uidCounter = 1;
 const nextUid = () => `o${uidCounter++}`;
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const rand = (a, b) => a + Math.random() * (b - a);
 
 export const snapX = (x) => Math.round(x / GRID.x) * GRID.x;
 export const snapY = (y) => Math.round(y / GRID.y) * GRID.y;
 export const snap = (x, y) => ({ x: snapX(x), y: snapY(y) });
 
+// ------------------------------------------------------------------ islands
+export function islandAt(x) {
+  return ISLANDS.find((i) => x >= i.x && x <= i.x + ISLAND_W) || null;
+}
+
+export function islandById(id) {
+  return ISLANDS.find((i) => i.id === id) || null;
+}
+
+export function treesOnIsland(state, islandId) {
+  return state.trees.filter((t) => t.island === islandId);
+}
+
+function makeTrees(island) {
+  const islandId = island.id;
+  const out = [];
+  const cols = 6;
+  const rows = Math.ceil(CONFIG.treesPerWildIsland / cols);
+  const spanX = BUILD_BOUNDS.x2 - BUILD_BOUNDS.x1;
+  const spanY = BUILD_BOUNDS.y2 - BUILD_BOUNDS.y1;
+  for (let r = 0; r < rows; r += 1) {
+    for (let c = 0; c < cols; c += 1) {
+      if (out.length >= CONFIG.treesPerWildIsland) break;
+      const x = island.x + BUILD_BOUNDS.x1 + (spanX * (c + 0.5)) / cols + rand(-28, 28);
+      const y = BUILD_BOUNDS.y1 + (spanY * (r + 0.5)) / rows + rand(-24, 24);
+      out.push({ uid: nextUid(), island: islandId, x: Math.round(x), y: Math.round(y) });
+    }
+  }
+  return out;
+}
+
 export function newGame() {
-  const nest = { uid: nextUid(), type: 'nest', x: 800, y: 1190 };
+  const home = ISLANDS[0];
+  const nest = { uid: nextUid(), type: 'nest', x: home.x + 800, y: 1190 };
+  const trees = ISLANDS.filter((i) => i.wild).flatMap((i) => makeTrees(i));
   return {
-    v: 4,
+    v: 5,
     gold: CONFIG.startGold,
     food: 0,
     buildings: [nest],
-    dragons: [],          // you start with none. Buy an egg, hatch it, house it.
+    trees,
+    dragons: [],
     pending: [],
     codex: {},
     pity: 0,
     hatched: 0,
+    cleared: 0,
     lastTick: Date.now(),
     tutorial: { collected: false, built: false, bred: false },
   };
@@ -37,11 +74,12 @@ export function loadGame() {
     if (!raw) return newGame();
     const s = JSON.parse(raw);
     if (!s || !Array.isArray(s.dragons) || !Array.isArray(s.buildings)) return newGame();
-    for (const o of [...s.dragons, ...s.buildings, ...(s.pending || [])]) {
+    for (const o of [...s.dragons, ...s.buildings, ...(s.pending || []), ...(s.trees || [])]) {
       const n = Number(String(o.uid).replace('o', ''));
       if (Number.isFinite(n) && n >= uidCounter) uidCounter = n + 1;
     }
     const merged = { ...newGame(), ...s, tutorial: { ...newGame().tutorial, ...(s.tutorial || {}) } };
+    if (!Array.isArray(merged.trees)) merged.trees = newGame().trees;
     for (const d of merged.dragons) {
       d.level = d.level || 1;
       d.xp = d.xp || 0;
@@ -49,7 +87,10 @@ export function loadGame() {
       delete d.x;
       delete d.y;
     }
-    for (const b of merged.buildings) delete b.gold;
+    for (const b of merged.buildings) {
+      if (BUILDINGS[b.type]?.element && typeof b.gold !== 'number') b.gold = 0;
+      if (BUILDINGS[b.type]?.farm && b.crop === undefined) b.crop = null;
+    }
     return merged;
   } catch {
     return newGame();
@@ -68,50 +109,64 @@ export function wipeSave() {
 
 // ------------------------------------------------------------------ dragons
 export const levelRate = (d) => 1 + CONFIG.levelRateStep * ((d.level || 1) - 1);
-export const levelCap = (d) => 1 + CONFIG.levelCapStep * ((d.level || 1) - 1);
 
 export function goldRate(d) {
   return (SPECIES[d.species]?.rate ?? 1) * CONFIG.goldPerSecondPerRate * levelRate(d);
 }
 
-export function goldCap(d) {
-  return CONFIG.goldCapPerDragon * levelCap(d);
+// Gold lives in the habitat, so the cap scales with who is inside.
+export function habitatCap(state, hab) {
+  if (!hab) return 0;
+  const residents = state.dragons.filter((d) => d.home === hab.uid);
+  const levels = residents.reduce((n, d) => n + (d.level || 1), 0);
+  return CONFIG.habitatGoldCap + levels * CONFIG.habitatGoldCapPerLevel;
 }
 
-// The coin bubble only shows once a dragon is at least half full.
-export const isCollectable = (d) => (d.gold || 0) >= goldCap(d) * 0.5;
+export const isHabitatCollectable = (state, hab) => !!hab
+  && (hab.gold || 0) >= habitatCap(state, hab) * 0.5;
 
 export function xpNeed(level) {
   return CONFIG.xpBase + (level - 1) * CONFIG.xpStep;
 }
 
-// Dragons only earn while they are actually living somewhere.
+// Dragons earn only while housed, and their gold pools in the habitat.
 export function tick(state, now = Date.now()) {
   const seconds = Math.min((now - (state.lastTick || now)) / 1000, 8 * 3600);
   state.lastTick = now;
-  for (const d of state.dragons) {
-    if (!d.home) continue;
-    d.gold = Math.min(goldCap(d), (d.gold || 0) + goldRate(d) * seconds);
+  for (const b of state.buildings) {
+    if (!BUILDINGS[b.type]?.element) continue;
+    const residents = state.dragons.filter((d) => d.home === b.uid);
+    if (!residents.length) continue;
+    const rate = residents.reduce((sum, d) => sum + goldRate(d), 0);
+    b.gold = Math.min(habitatCap(state, b), (b.gold || 0) + rate * seconds);
   }
 }
 
-export function collectFrom(state, d) {
-  const amount = Math.floor(d.gold || 0);
+export function collectHabitat(state, uid) {
+  const b = state.buildings.find((o) => o.uid === uid);
+  if (!b || !BUILDINGS[b.type]?.element) return 0;
+  const amount = Math.floor(b.gold || 0);
   if (amount <= 0) return 0;
-  d.gold -= amount;
+  b.gold -= amount;
   state.gold += amount;
   return amount;
 }
 
 export function collectAll(state) {
   let total = 0;
-  for (const d of state.dragons) if (isCollectable(d)) total += collectFrom(state, d);
+  for (const b of state.buildings) {
+    if (BUILDINGS[b.type]?.element && isHabitatCollectable(state, b)) {
+      total += collectHabitat(state, b.uid);
+    }
+  }
   return total;
 }
 
 export function pendingTotal(state) {
   let t = 0;
-  for (const d of state.dragons) if (isCollectable(d)) t += Math.floor(d.gold);
+  for (const b of state.buildings) {
+    if (BUILDINGS[b.type]?.element && isHabitatCollectable(state, b)) t += Math.floor(b.gold || 0);
+  }
   return t;
 }
 
@@ -160,6 +215,26 @@ export function harvest(state, farmUid) {
   return { food: crop.food, crop };
 }
 
+// ------------------------------------------------------------------ trees
+export function clearTree(state, treeUid) {
+  const i = state.trees.findIndex((t) => t.uid === treeUid);
+  if (i === -1) return { error: 'No such tree' };
+  if (state.gold < TREE.cost) return { error: `Need ${TREE.cost} gold` };
+  state.gold -= TREE.cost;
+  const [tree] = state.trees.splice(i, 1);
+  state.cleared = (state.cleared || 0) + 1;
+  return { tree };
+}
+
+function treeBlocking(state, x, y, r) {
+  return state.trees.some((t) => {
+    if (Math.abs(t.x - x) > 260) return false;
+    const dx = t.x - x;
+    const dy = (t.y - y) * 0.72;
+    return Math.hypot(dx, dy) < (TREE.r + r) * 0.78;
+  });
+}
+
 // ------------------------------------------------------------------ building
 function tooClose(state, x, y, r, ignoreUid) {
   for (const b of state.buildings) {
@@ -173,7 +248,10 @@ function tooClose(state, x, y, r, ignoreUid) {
 }
 
 export function inBounds(x, y) {
-  return x >= BUILD_BOUNDS.x1 && x <= BUILD_BOUNDS.x2
+  const island = islandAt(x);
+  if (!island) return false;
+  const lx = x - island.x;
+  return lx >= BUILD_BOUNDS.x1 && lx <= BUILD_BOUNDS.x2
     && y >= BUILD_BOUNDS.y1 && y <= BUILD_BOUNDS.y2;
 }
 
@@ -181,6 +259,7 @@ export function placementProblem(state, type, x, y, ignoreUid = null) {
   const def = BUILDINGS[type];
   if (!def) return 'Unknown building';
   if (!inBounds(x, y)) return 'Build on the grass';
+  if (treeBlocking(state, x, y, def.r)) return 'Clear the trees first';
   if (tooClose(state, x, y, def.r, ignoreUid)) return 'Too close to another building';
   if (def.unique && state.buildings.some((b) => b.type === type && b.uid !== ignoreUid)) {
     return `Only one ${def.name} allowed`;
@@ -198,6 +277,7 @@ export function addBuilding(state, type, x, y) {
   state.gold -= def.cost;
   const b = { uid: nextUid(), type, x: p.x, y: p.y };
   if (def.farm) b.crop = null;
+  if (def.element) b.gold = 0;
   state.buildings.push(b);
   assignHomes(state);
   return { building: b };
@@ -245,7 +325,6 @@ export function habitatFits(b, speciesId) {
   return (SPECIES[speciesId]?.elements ?? []).includes(def.element);
 }
 
-// Every habitat this species could live in, with its free slots.
 export function compatibleHabitats(state, speciesId) {
   return state.buildings
     .filter((b) => habitatFits(b, speciesId))
@@ -262,7 +341,6 @@ function freeSlot(state, habitatUid, cap) {
   return null;
 }
 
-// Dragons live in a habitat or nowhere. They never roam the island.
 export function assignHomes(state) {
   for (const d of state.dragons) {
     const cur = habitatOf(state, d.home);
@@ -303,14 +381,16 @@ export function speciesForElements(els) {
     .map(([id]) => id);
 }
 
-// A baby is always the combination of its parents' elements. It is only a base
-// element when both parents carry that single element (fire + fire).
+// Odds come from rarity, so a pair usually gives its Rare dragon and only
+// occasionally the Epic or Legendary one.
 export function breedPreview(aId, bId) {
   if (!aId || !bId) return [];
   const union = [...elementsOf(aId), ...elementsOf(bId)];
   const ids = speciesForElements(union);
   if (!ids.length) return [];
-  return ids.map((species) => ({ species, chance: 1 / ids.length }));
+  const weights = ids.map((id) => RARITY[SPECIES[id].rarity]?.weight ?? 1);
+  const total = weights.reduce((a, b) => a + b, 0);
+  return ids.map((species, i) => ({ species, chance: weights[i] / total }));
 }
 
 export function breedUnion(aId, bId) {
@@ -349,8 +429,8 @@ export function buyEgg(state, speciesId) {
   if (!def) return { error: 'Unknown egg' };
   if (def.elements.length !== 1) return { error: 'Only base eggs are for sale' };
   if (state.pending.length >= 3) return { error: 'The hatchery is full' };
-  if (state.gold < CONFIG.eggCost) return { error: 'Not enough gold' };
-  state.gold -= CONFIG.eggCost;
+  if (state.gold < def.eggCost) return { error: 'Not enough gold' };
+  state.gold -= def.eggCost;
   const egg = {
     uid: nextUid(), species: speciesId,
     readyAt: Date.now() + CONFIG.eggSeconds * 1000, bought: true,
@@ -362,8 +442,6 @@ export function buyEgg(state, speciesId) {
 export const eggReady = (egg, now = Date.now()) => now >= egg.readyAt;
 export const eggSecondsLeft = (egg, now = Date.now()) => Math.max(0, Math.ceil((egg.readyAt - now) / 1000));
 
-// `homeUid` is the habitat the player picked. Without one the dragon waits in
-// the hatchery until a fitting habitat has room.
 export function hatch(state, eggUid, homeUid = null) {
   const i = state.pending.findIndex((e) => e.uid === eggUid);
   if (i === -1) return null;
@@ -377,7 +455,7 @@ export function hatch(state, eggUid, homeUid = null) {
   if (isNew) state.pity = 0;
 
   const dragon = {
-    uid: nextUid(), species: egg.species, level: 1, xp: 0, gold: 0, home: null, slot: null,
+    uid: nextUid(), species: egg.species, level: 1, xp: 0, home: null, slot: null,
   };
   state.dragons.push(dragon);
 
@@ -417,4 +495,4 @@ export function ownedSpecies(state) {
   return [...new Set(state.dragons.map((d) => d.species))];
 }
 
-export { STARTERS };
+export { STARTERS, ISLANDS, TREE };

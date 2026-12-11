@@ -1,67 +1,91 @@
-# Dragon Tales — proof of concept v1.2
+# Dragon Tales
 
-A cozy dragon collection game. No store, no ads, no energy, one currency.
+A private, personal dragon-collecting game. No store, no ads, no energy timers, no pay-to-win.
+Runs as a web app on an iPhone now; wraps into an IPA later.
 
-## Run it
+Play: https://coleslaw510.github.io/dragon-tales-game/
 
-Static files, no build step. Any static server works:
+## v2.0 — ten elements, three islands, breeding cave
 
-```
-python3 -m http.server 8080
-```
+**Elements.** Fire, Water, Earth, Air, Lightning, Plant, Ice, Light, Metal, Star. Dragons are named
+after their type only — "Metal Dragon", "Light Dragon", "Fire + Water Dragon". No invented names.
 
-Then open `http://localhost:8080` on a phone-sized screen.
+**100 species.** 10 base dragons plus 90 mixed dragons: every one of the 45 element pairs has a Rare
+variant and an Epic (or Legendary) variant. Breeding two dragons gives the union of their elements, so
+fire + fire returns the Fire Dragon, while fire + water can only ever produce a Fire + Water dragon.
+
+**Three islands.** Home Island plus Wildwood and Tangleroot, a swipe apart. The wild islands are
+covered in palm thickets (40 per island) that block building until you pay 150 gold to clear a patch.
+Use the island chips under the title to jump between them.
+
+**Gold comes from habitats.** A habitat holds gold for the dragons living in it: base 200, plus 12 per
+resident level. A coin bubble appears once it is half full, and tapping the habitat collects it. No
+more gold on individual dragons.
+
+**Breeding is a building.** The Breeding Cave (500 gold, one per island) opens the pair-picking screen:
+two parent slots, the element ring, the odds for each possible egg, and a pity counter that guarantees a
+new species within four breeds. Eggs land in the hatchery and wait for you to pick a habitat.
+
+**Dragons stay home.** A dragon is tied to a habitat slot and only wanders within a couple of steps of
+it. Two dragons per habitat, matching element required.
+
+**Everything else.** Hatchery (buy eggs at per-element prices, hatch into a chosen habitat), Food Farm
+(three crops, feed dragons to level them, levels raise income and the habitat's gold cap), grid snapping
+while dragging, drag-to-move buildings without the camera fighting you, codex with element and rarity
+filters, offline gold accrual capped at 8 hours.
 
 ## The first ten minutes
 
-You start with an empty island, 700 gold, and one hatchery. There are no dragons yet.
+1. Tap the hatchery, tap **Buy egg**, pick an element (prices run 100 gold for Fire to 235 for Star).
+2. When the egg says **Hatch**, tap it. A sheet asks which habitat it should live in; if you have none it
+   offers **Build a habitat**.
+3. Build a matching habitat, hatch, and the dragon moves in and starts filling the habitat's gold pool.
+4. Tap the habitat to collect. Tap a dragon to see its card, feed it, or move it.
+5. Build the **Breeding Cave** (500 gold), tap it, and pair two dragons to make a mixed dragon.
 
-1. Tap the hatchery, tap **Buy egg**, and pick an element for 110 gold.
-2. The egg sits on the hatchery card as a timer. When it says **Hatch**, tap it.
-3. A sheet asks which habitat the hatchling should move into. If you have none, it offers **Build a habitat**.
-4. Build a habitat that matches the dragon's element, then hatch again and pick it. The dragon moves in and starts earning gold.
-5. Tap a dragon when a coin bubble is over it to collect. Tap a dragon with no bubble to see its card.
-6. Build a **Food Farm**, plant a crop, harvest it, then feed the dragon on its card to level it up.
+## Running it
 
-## What works
+Plain HTML/CSS/ES modules, no build step. Serve the folder:
 
-- **Island** — a big terrain plate (1600 × 2844 world pixels). Drag to pan, pinch or scroll to zoom, double-tap to jump in or back out. The furthest out shows the whole island.
-- **Grid snap** — the island is divided into 80 × 70 tiles. Buildings always land on a tile, and a faint grid appears while you drag one. The camera locks during the drag so the island never slides under your finger.
-- **Build menu** — a full-screen grid of everything you can place, with art, description and price. Tap a tile to buy and drop it in view. Tap empty space in the menu to close it.
-- **Homes** — dragons live in habitats or nowhere. Two per habitat, and the habitat must match one of the dragon's elements. They never roam: each one stands in its own slot in front of its home and moves with the building.
-- **Hatching** — eggs never hatch on their own. You choose the habitat, and the dragon goes there.
-- **Gold** — only dragons earn, and only while housed. Each dragon fills to its own cap; the coin bubble appears at half full and stays until you collect it. Buildings and the hatchery earn nothing.
-- **Food** — farms grow sunberries, honeydew or emberfruit for gold. Harvest to add food to your pantry.
-- **Feeding** — five food per feed, twelve xp. Levels raise a dragon's earning rate and its gold cap.
-- **Breeding** — pick two parents in the Nest. The baby is the union of both parents' elements, so it is never a plain base dragon unless both parents are the same base dragon.
-- **Pity** — a new species is guaranteed within four breeds.
-- **Codex** — twelve species, undiscovered ones shown as silhouettes.
-- **Save** — automatic, in localStorage, survives a reload.
+```sh
+python3 -m http.server 8080
+```
 
-## Known gaps
+Then open `http://localhost:8080`. On the iPhone, open the GitHub Pages URL and use Share → Add to Home
+Screen for a full-screen app.
 
-- No combat. The duel screen from the concept pass is not built.
-- Nine element pairs have no dragon: Fire + Nature, Fire + Air, Fire + Light, Water + Nature, Water + Dark, Water + Light, Air + Nature, Air + Dark, Light + Dark.
-- The breeding cave art exists but breeding still happens on the Nest tab.
-- Farms have one plot each; there is no upgrade path yet.
-- Timers are short for testing (20 s eggs, 25 s breeds, 25 s sunberries). Real values live in `CONFIG` and `CROPS` in `js/data.js`.
-
-## Layout
+## Files
 
 ```
-index.html          markup for island, HUD, dock, build, nest, codex
-css/style.css       all UI chrome, no baked art
-js/data.js          world, elements, species, buildings, crops, tunables
-js/state.js         save/load, gold, food, homes, farms, placement, breeding
-js/world.js         camera: pan, pinch, double-tap zoom, conversions
-js/ui.js            rendering, cards, sheets, drag and tap handling, screens
-js/main.js          boot and loops
-art/build/          trimmed and compressed sprites used by the game
-art/PROMPTS.md      art prompts for dragons and buildings
-tools/optimize_art.py   trims and compresses art into art/build
-tools/shoot.py          screenshots the game at iPhone size and reports errors
+index.html          markup for the islands, HUD, dock and the three screens
+css/style.css       all UI styling; no baked UI art
+js/data.js          content: elements, 100 species, buildings, crops, islands, trees, tuning
+js/state.js         save/load (localStorage key dragontales.save.v5), economy, homes, breeding, farms
+js/ui.js            rendering, cards, sheets, screens, gestures
+js/world.js         camera: pan, pinch, wheel, double-tap zoom, screen/world conversion
+js/main.js          boot, tick loop, autosave, preload
+art/build/          sprites (dragons, habitats, buildings, eggs, terrain, trees)
+art/PROMPTS-v2.md   prompts for the art AI — current
+art/PROMPTS.md      prompts for the art AI — v1, superseded
+make-prompts.mjs    regenerates art/PROMPTS-v2.md from js/data.js so file names always match
 ```
+
+## Art status
+
+Art arrives from an outside AI using the prompts in `art/PROMPTS-v2.md`; nothing in this repo is
+generated. Missing sprites fall back to a tinted placeholder, so the game always runs. Habitats for
+earth, lightning, ice and metal currently reuse another plate with a CSS colour filter until real art
+arrives.
 
 ## Adding a dragon
 
-Add an entry to `SPECIES` in `js/data.js` with a name, elements, tier, sprite, egg, and a rate, then drop the sprite into `art/build/`. Breeding is derived from elements, so nothing else needs to change: the game finds the species whose element set equals the parents' union.
+Add an entry to `SPECIES` in `js/data.js` with a name, elements, rarity, sprite, egg, egg cost and rate,
+then drop the sprite into `art/build/`. Breeding is derived from elements, so nothing else changes: the
+game finds the species whose element set equals the parents' union.
+
+## Rules the game is built by
+
+- Private and personal: no accounts, no cloud, saves live on the device.
+- No pay-to-win, no store, no ads, no energy.
+- Keep the interface quiet: one dock with three tabs, cards that open on tap, menus that close when you
+  tap empty space.
