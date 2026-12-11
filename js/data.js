@@ -108,7 +108,7 @@ export const STARTERS = ['ember_drake', 'verdant_wyrm'];
 // w/h are display size in world pixels, at zoom 1.
 export const BUILDINGS = {
   nest: {
-    name: 'Hatchery', sprite: 'art/build/nest.png', cost: 0, unique: true,
+    name: 'Hatchery', sprite: 'art/build/building-hatchery.png', cost: 0, unique: true,
     w: 240, r: 82, rate: 0.6,
     desc: 'Where eggs finish hatching.',
   },

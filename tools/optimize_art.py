@@ -25,12 +25,12 @@ def trim_and_fit(src, dst, max_side, pad=8):
 
 for src in sorted(glob.glob(os.path.join(ROOT, "art", "sprites", "*.png"))):
     name = os.path.basename(src)
-    size, b = trim_and_fit(src, os.path.join(OUT, name), 560)
+    size, b = trim_and_fit(src, os.path.join(OUT, name), 400)
     print(f"{name:24s} {size}  {b // 1024}KB")
 
 for src in sorted(glob.glob(os.path.join(ROOT, "art", "buildings", "*.png"))):
     name = os.path.basename(src)
-    size, b = trim_and_fit(src, os.path.join(OUT, name), 620)
+    size, b = trim_and_fit(src, os.path.join(OUT, name), 470)
     print(f"{name:24s} {size}  {b // 1024}KB")
 
 terrain = Image.open(os.path.join(ROOT, "art", "terrain.png")).convert("RGB")
