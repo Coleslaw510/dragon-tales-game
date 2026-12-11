@@ -20,3 +20,44 @@ Existing art that maps to the new element set:
 - dragon-bloom-drake.png -> Plant+Light (rare); dragon-gale-drake.png -> Air+Light (rare)
 - dragon-cinder-wyrm.png and dragon-thornback.png no longer fit any pair (they were fire+dark and plant+dark). Left unused in art/sprites.
 - Habitats on hand: fire, water, nature(plant), air, light, dark(star). earth/lightning/ice/metal habitats reuse another plate with a CSS tint until real art arrives.
+
+---
+
+# v2.1 (2026-12-11) — the delivered art is wired in
+
+The user pushed 101 art files to the repo (commits 39ba29b, 10423cb, 4aa1635):
+- 90 mixed dragons: `dragon-<a>-<b>-r.png` (Rare) and `-e.png` (Epic/Legendary), ~560px, transparent
+- base dragons: fire, water, earth, air, lightning, ice, light, metal, star (plant still uses dragon-nature.png)
+- habitats: earth, lightning, ice, metal (fire/water/air/light/nature/dark already existed)
+- `tree-blocker.png` (508x620 palm), `island-plate-wild.jpg` (1080x1920 jungle plate, same 0.5625 aspect as terrain)
+
+What changed to make it work:
+- 40MB of PNGs was too heavy, so `tools/optimize_art.py` writes a `.webp` next to each PNG
+  (dragons 360px, buildings/habitats 470, eggs 200, tree 380, plates 1600x2844 @q80). 39.8MB -> 4.2MB.
+- `tools/make-art-map.mjs` scans art/build and writes `js/art.js` (key -> path, webp preferred).
+  `js/data.js` resolves every sprite through `art('key', fallback)`, so a missing file falls back instead of 404.
+- Per-island buildable bands: `BUILD_BOUNDS` (home) and `WILD_BOUNDS` y 1620-2260 in `js/data.js`,
+  `boundsFor(island)` used by state.inBounds, tree generation, the grid overlay and the island chips.
+- Wild islands: 24 tree blockers each, random 0.82-1.18 scale, grown only inside WILD_BOUNDS.
+- Save migration `artV = 2`: regrows trees on wild islands with no buildings; keeps built ones.
+- Preload trimmed to buildings/plates/owned dragons; codex and pickers use loading="lazy".
+- Pressing a dragon that lives in a habitat drags the habitat; a tap without movement empties the
+  habitat's gold pool and opens the dragon card.
+- Cold load ~1.8MB, 26 requests, no 404s.
+
+Commands:
+```
+python3 tools/optimize_art.py     # png -> webp + resize plates (slow, ~8 min, method=6)
+node tools/make-art-map.mjs       # regenerate js/art.js
+node make-prompts.mjs             # regenerate art/PROMPTS-v2.md
+python3 tools/test-v2.py          # smoke: build, hatch, pool, collect, breed, codex, trees
+python3 tools/test-flow.py        # click-only player flow + drag + persistence
+python3 tools/test-wild.py        # wild island: trees block, build menu, codex, page weight
+python3 tools/showcase.py         # populated-island screenshots into shots/
+python3 tools/live-check.py       # live Pages smoke test
+```
+
+## Still open / next
+- Eggs are still two images with CSS colour filters; per-element eggs would be nicer (prompts exist).
+- No combat system yet (the user's longer-term wish list).
+- Unused art left in art/build: dragon-cinder-wyrm, dragon-thornback, dragon-dark, habitat-dark, nest.png.
