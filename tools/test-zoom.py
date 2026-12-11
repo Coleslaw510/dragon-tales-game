@@ -4,7 +4,7 @@ Runs the real page in Chromium with touch events, the way an iPhone drives it.
 """
 from playwright.sync_api import sync_playwright
 
-URL = "http://localhost:8080/"
+URL = __import__("os").environ.get("DT_URL", "http://localhost:8080/")
 FAILS = []
 
 
