@@ -21,6 +21,12 @@
 
 [hidden] { display: none !important; }
 
+html {
+  /* stop iOS from inflating text when the page is zoomed or rotated */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 html, body {
   margin: 0;
   padding: 0;

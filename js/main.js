@@ -39,8 +39,10 @@ attachGestures((e) => !e.target.closest('.building'));
 
 // ---------------------------------------------------------------- page zoom
 // iOS ignores user-scalable=no, so a two-finger pinch can zoom the whole page
-// instead of the island: the HUD slides off screen and the bottom cards end up
-// half behind the browser bar. Block the page gesture outright...
+// instead of the island. Block the page gesture outright...
+document.addEventListener('touchstart', (e) => {
+  if (e.touches.length > 1) e.preventDefault();
+}, { passive: false });
 document.addEventListener('touchmove', (e) => {
   if (e.touches.length > 1) e.preventDefault();
 }, { passive: false });
@@ -49,28 +51,22 @@ for (const type of ['gesturestart', 'gesturechange', 'gestureend']) {
 }
 document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 
-// ...and if a zoom still lands (some in-app browsers ignore all of the above),
-// glue the game to the visible area so every button stays reachable.
+// ...and if a zoom still lands (in-app browsers often ignore all of the above),
+// cancel it exactly: the app keeps its real layout size and is scaled by 1/zoom
+// and moved onto the visible area, so the browser's magnification lands back on
+// natural size. Resizing the app instead would leave every button twice as big.
 const appEl = document.querySelector('#app');
 function pinToVisibleArea() {
   const vv = window.visualViewport;
   if (!vv || !appEl) return;
-  const zoomed = (vv.scale || 1) > 1.01;
-  if (!zoomed) {
-    appEl.style.right = '';
-    appEl.style.bottom = '';
-    appEl.style.left = '';
-    appEl.style.top = '';
-    appEl.style.width = '';
-    appEl.style.height = '';
+  const z = vv.scale || 1;
+  if (z <= 1.01) {
+    appEl.style.transform = '';
+    appEl.style.transformOrigin = '';
     return;
   }
-  appEl.style.right = 'auto';
-  appEl.style.bottom = 'auto';
-  appEl.style.left = `${vv.offsetLeft}px`;
-  appEl.style.top = `${vv.offsetTop}px`;
-  appEl.style.width = `${vv.width}px`;
-  appEl.style.height = `${vv.height}px`;
+  appEl.style.transformOrigin = '0 0';
+  appEl.style.transform = `translate(${vv.offsetLeft}px, ${vv.offsetTop}px) scale(${1 / z})`;
 }
 if (window.visualViewport) {
   visualViewport.addEventListener('resize', pinToVisibleArea);

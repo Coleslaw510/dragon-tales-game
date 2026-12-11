@@ -91,8 +91,9 @@ export function zoomAt(clientX, clientY, factor, smooth = false) {
     recalcLimits();
   }
   const rect = viewportEl.getBoundingClientRect();
-  const px = clientX - rect.left;
-  const py = clientY - rect.top;
+  const k = viewScale();
+  const px = (clientX - rect.left) / k;
+  const py = (clientY - rect.top) / k;
   const old = camera.scale;
   const next = clamp(old * factor, camera.minScale, camera.maxScale);
   if (next === old) return;
@@ -115,19 +116,32 @@ export function toggleZoom(clientX, clientY) {
   zoomAt(clientX, clientY, target / camera.scale, true);
 }
 
+// When the browser page-zooms, #app is counter-scaled to cancel it (see main.js).
+// Everything inside is then laid out normally but rendered at this ratio, so
+// pointer coordinates have to be converted back into app pixels.
+function viewScale() {
+  if (!viewportEl) return 1;
+  const rect = viewportEl.getBoundingClientRect();
+  const base = viewportEl.offsetWidth || 0;
+  const k = base ? rect.width / base : 1;
+  return Number.isFinite(k) && k > 0.2 ? k : 1;
+}
+
 export function screenToWorld(clientX, clientY) {
   const rect = viewportEl.getBoundingClientRect();
+  const k = viewScale();
   return {
-    x: (clientX - rect.left - camera.x) / camera.scale,
-    y: (clientY - rect.top - camera.y) / camera.scale,
+    x: ((clientX - rect.left) / k - camera.x) / camera.scale,
+    y: ((clientY - rect.top) / k - camera.y) / camera.scale,
   };
 }
 
 export function worldToScreen(wx, wy) {
   const rect = viewportEl.getBoundingClientRect();
+  const k = viewScale();
   return {
-    x: rect.left + camera.x + wx * camera.scale,
-    y: rect.top + camera.y + wy * camera.scale,
+    x: rect.left + (camera.x + wx * camera.scale) * k,
+    y: rect.top + (camera.y + wy * camera.scale) * k,
   };
 }
 

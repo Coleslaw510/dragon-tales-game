@@ -92,3 +92,13 @@ ignores user-scalable=no, and touch-action:none is not honoured for page pinch i
   vv.scale > 1.01, so a zoom that slips through still leaves every button reachable.
 - world.js: maxScale is now fitScale*4.5 (was *9 / 2.4 absolute) so a fast pinch can't lose the map.
 - tools/test-zoom.py covers the pinning path with a faked visualViewport at scale 1.8.
+
+## v2.4 follow-up — counter-scale, not resize
+
+v2.3 pinned #app by *resizing* it to the visual viewport, so on a 1.8x page zoom the app laid out at
+218 CSS px and the browser magnified that: every button looked 1.8x too big and the title wrapped.
+Now #app keeps its 393px layout and gets `translate(offsetLeft,offsetTop) scale(1/z)`, which cancels
+the browser zoom exactly — the game looks identical to an unzoomed phone. world.js `viewScale()`
+divides pointer coords by that same factor (screenToWorld, worldToScreen, zoomAt pivot), so taps and
+pinches land correctly. test-zoom.py now fakes visualViewport at scale 1.8 and asserts the app rect,
+HUD/dock containment, natural font size, and that a double tap still zooms.

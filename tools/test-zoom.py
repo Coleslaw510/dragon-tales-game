@@ -142,11 +142,27 @@ def main():
             return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; }""")
         check("app pins itself inside a page-zoomed viewport", rect == [12, 30, 218, 473], str(rect))
         fits = pg2.evaluate("""() => {
+            const a = document.querySelector('#app').getBoundingClientRect();
             const d = document.querySelector('#dock').getBoundingClientRect();
-            const h = document.querySelector('#hud') || document.querySelector('.hud');
-            return d.bottom <= 30 + 473 + 1 && d.top > 0;
+            const h = document.querySelector('#hud').getBoundingClientRect();
+            const inside = (r) => r.left >= a.left - 1 && r.right <= a.right + 1
+                               && r.top >= a.top - 1 && r.bottom <= a.bottom + 1;
+            return inside(d) && inside(h) && d.height > 20;
         }""")
-        check("dock stays reachable while page-zoomed", fits)
+        check("dock and HUD stay inside the visible area while page-zoomed", fits)
+        natural = pg2.evaluate("""() => {
+            const c = document.querySelector('.island-chip');
+            return Math.round(parseFloat(getComputedStyle(c).fontSize) * 10) / 10;
+        }""")
+        check("UI keeps its natural size (not re-laid-out)", natural < 16, f"{natural}px")
+        # taps must still land where the finger is after the counter-scale
+        s_before = pg2.evaluate("DT.camera.scale")
+        pg2.mouse.click(109, 266)
+        pg2.wait_for_timeout(90)
+        pg2.mouse.click(109, 266)
+        pg2.wait_for_timeout(450)
+        check("double tap still zooms while page-zoomed", pg2.evaluate("DT.camera.scale") > s_before * 1.2,
+              f"{s_before:.3f} -> {pg2.evaluate('DT.camera.scale'):.3f}")
         pg2.screenshot(path="shots/zoom-pagezoom.png")
 
         check("no console errors", not errors, "; ".join(errors[:3]))
