@@ -77,11 +77,6 @@ export const RARITY = {
   Legendary: { label: 'Legendary', color: '#e0a020', deep: '#8a5a00', weight: 0.012 },
 };
 
-// Pairs whose second variant is Legendary rather than Epic.
-const LEGENDARY_PAIRS = new Set([
-  'fire+light', 'fire+metal', 'fire+star', 'water+star', 'earth+lightning',
-  'earth+light', 'earth+star', 'air+light', 'lightning+star', 'plant+light', 'metal+star',
-]);
 
 // ------------------------------------------------------------------ species
 // Base dragons: named after their element, nothing else.
@@ -112,6 +107,58 @@ const COMBO_ART = {
 };
 
 const pairKey = (a, b) => [a, b].sort().join('+');
+
+// The 45 element pairs, named and ranked exactly as on the combo sheets: the
+// lower-tier dragon first, its rarer partner second. Species ids keep the old
+// `${a}-${b}-r` / `${a}-${b}-e` form so existing saves still resolve.
+const PAIRS = {
+  'air+earth': [['Sand', 'Rare'], ['Tornado', 'Epic']],
+  'air+fire': [['Smoke', 'Rare'], ['Lantern', 'Epic']],
+  'air+ice': [['Flurry', 'Rare'], ['Snow', 'Epic']],
+  'air+light': [['Sky', 'Rare'], ['Cloud', 'Legendary']],
+  'air+lightning': [['Thunder', 'Rare'], ['Storm', 'Epic']],
+  'air+metal': [['Tin', 'Rare'], ['Airplane', 'Epic']],
+  'air+plant': [['Dandelion', 'Rare'], ['Pollen', 'Epic']],
+  'air+star': [['Starcloud', 'Rare'], ['Galaxy', 'Epic']],
+  'air+water': [['Mist', 'Rare'], ['Rain', 'Epic']],
+  'earth+fire': [['Clay', 'Rare'], ['Lava', 'Epic']],
+  'earth+ice': [['Snowrock', 'Rare'], ['Igloo', 'Epic']],
+  'earth+light': [['Dawn', 'Rare'], ['Sunrock', 'Legendary']],
+  'earth+lightning': [['Boulder', 'Rare'], ['Rumble', 'Legendary']],
+  'earth+metal': [['Iron', 'Rare'], ['Nugget', 'Epic']],
+  'earth+plant': [['Moss', 'Rare'], ['Cactus', 'Epic']],
+  'earth+star': [['Meteor', 'Epic'], ['Planet', 'Legendary']],
+  'earth+water': [['Mud', 'Rare'], ['Beach', 'Epic']],
+  'fire+ice': [['Popsicle', 'Rare'], ['Melt', 'Epic']],
+  'fire+light': [['Candle', 'Rare'], ['Sun', 'Legendary']],
+  'fire+lightning': [['Crackle', 'Rare'], ['Bolt', 'Epic']],
+  'fire+metal': [['Grill', 'Rare'], ['Copper', 'Legendary']],
+  'fire+plant': [['Ember', 'Rare'], ['Chili', 'Epic']],
+  'fire+star': [['Comet', 'Epic'], ['Firework', 'Legendary']],
+  'fire+water': [['Steam', 'Rare'], ['Fizz', 'Epic']],
+  'ice+light': [['Shine', 'Rare'], ['Mirror', 'Epic']],
+  'ice+lightning': [['Icicle', 'Rare'], ['Hail', 'Epic']],
+  'ice+metal': [['Silver', 'Rare'], ['Skate', 'Epic']],
+  'ice+plant': [['Mint', 'Rare'], ['Pine', 'Epic']],
+  'ice+star': [['Glitter', 'Rare'], ['Flake', 'Epic']],
+  'ice+water': [['Iceberg', 'Rare'], ['Slush', 'Epic']],
+  'light+lightning': [['Lightbulb', 'Rare'], ['Flash', 'Epic']],
+  'light+metal': [['Coin', 'Rare'], ['Gold', 'Legendary']],
+  'light+plant': [['Bloom', 'Epic'], ['Sunflower', 'Legendary']],
+  'light+star': [['Nightlight', 'Rare'], ['Wish', 'Epic']],
+  'light+water': [['Rainbow', 'Rare'], ['Lighthouse', 'Epic']],
+  'lightning+metal': [['Steel', 'Rare'], ['Magnet', 'Epic']],
+  'lightning+plant': [['Ivy', 'Rare'], ['Thorn', 'Epic']],
+  'lightning+star': [['Sparkler', 'Rare'], ['Zap', 'Legendary']],
+  'lightning+water': [['Eel', 'Rare'], ['Jolt', 'Epic']],
+  'metal+plant': [['Gear', 'Rare'], ['Robot', 'Epic']],
+  'metal+star': [['Spaceship', 'Rare'], ['Rocket', 'Legendary']],
+  'metal+water': [['Float', 'Rare'], ['Boat', 'Epic']],
+  'plant+star': [['Clover', 'Rare'], ['Starfruit', 'Epic']],
+  'plant+water': [['Dew', 'Rare'], ['Lily', 'Epic']],
+  'star+water': [['Wave', 'Rare'], ['Starfish', 'Legendary']],
+};
+
 
 const BLURBS = [
   'Two natures, one very confused dragon.',
@@ -148,14 +195,16 @@ function buildSpecies() {
       const b = ELEMENT_ORDER[j];
       const key = pairKey(a, b);
       const baseRate = (BASE[a].rate + BASE[b].rate) / 2;
-      const label = `${ELEMENTS[a].name} + ${ELEMENTS[b].name}`;
+      const [first, second] = PAIRS[key]
+        || [[`${ELEMENTS[a].name} ${ELEMENTS[b].name}`, 'Rare'],
+            [`Greater ${ELEMENTS[a].name} ${ELEMENTS[b].name}`, 'Epic']];
       const rareArt = art(`dragon-${a}-${b}-r`, COMBO_ART[key] || null);
       const epicArt = art(`dragon-${a}-${b}-e`, null);
 
       out[`${a}-${b}-r`] = {
-        name: `${label} Dragon`,
+        name: `${first[0]} Dragon`,
         elements: [a, b],
-        rarity: 'Rare',
+        rarity: first[1],
         tier: 2,
         sprite: rareArt,
         egg: BASE[a].egg,
@@ -164,9 +213,9 @@ function buildSpecies() {
         blurb: BLURBS[n % BLURBS.length],
       };
       out[`${a}-${b}-e`] = {
-        name: `${label} Dragon`,
+        name: `${second[0]} Dragon`,
         elements: [a, b],
-        rarity: LEGENDARY_PAIRS.has(key) ? 'Legendary' : 'Epic',
+        rarity: second[1],
         tier: 3,
         sprite: epicArt,
         egg: BASE[a].egg,

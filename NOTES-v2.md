@@ -102,3 +102,12 @@ the browser zoom exactly — the game looks identical to an unzoomed phone. worl
 divides pointer coords by that same factor (screenToWorld, worldToScreen, zoomAt pivot), so taps and
 pinches land correctly. test-zoom.py now fakes visualViewport at scale 1.8 and asserts the app rect,
 HUD/dock containment, natural font size, and that a double tap still zooms.
+
+## v2.6 — the combo sheets' own names
+
+The user pointed out the four combo sheets (upload/IMG_4097..4100.jpeg) already name all 90 dragons.
+Those are now the source of truth: data.js `PAIRS` maps each element pair to [[name, rarity], [name,
+rarity]] in sheet order, keyed alphabetically (`pairKey` sorts), and buildSpecies reads names and
+rarities from it. Two pairs have no Rare (fire+star = Comet/Firework, plant+light = Bloom/Sunflower,
+both Epic + Legendary), so LEGENDARY_PAIRS is gone. Species ids are unchanged (`fire-water-r` /
+`fire-water-e`), so saves still resolve. Rarity spread: 42 Rare, 36 Epic, 12 Legendary.

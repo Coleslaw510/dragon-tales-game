@@ -40,9 +40,12 @@ re-pastes it centred on a square canvas, so every card is framed identically.
 **Elements.** Fire, Water, Earth, Air, Lightning, Plant, Ice, Light, Metal, Star. Dragons are named
 after their type only — "Metal Dragon", "Light Dragon", "Fire + Water Dragon". No invented names.
 
-**100 species.** 10 base dragons plus 90 mixed dragons: every one of the 45 element pairs has a Rare
-variant and an Epic (or Legendary) variant. Breeding two dragons gives the union of their elements, so
-fire + fire returns the Fire Dragon, while fire + water can only ever produce a Fire + Water dragon.
+**100 species.** 10 base dragons plus 90 mixed dragons: every one of the 45 element pairs has two
+named dragons, taken straight from the combo sheets — fire + water makes Steam (Rare) and Fizz
+(Epic), earth + plant makes Moss and Cactus, light + metal makes Coin and Gold. Rarities also come
+from the sheets, so a few pairs skip Rare entirely (fire + star is Comet / Firework, plant + light is
+Bloom / Sunflower). Breeding two dragons gives the union of their elements, so fire + fire returns the
+Fire Dragon, while fire + water can only ever produce a Steam or Fizz dragon.
 
 **Three islands.** Home Island plus Wildwood and Tangleroot, a swipe apart. The wild islands have
 their own jungle plate, 24 palm thickets each, and their own buildable band lower down the island;
