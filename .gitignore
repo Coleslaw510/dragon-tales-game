@@ -1,0 +1,7 @@
+# full-resolution originals are kept out of the repo to keep it small
+art/sprites/
+art/buildings/
+art/terrain.png
+art/island-plate.png
+shots/
+.DS_Store

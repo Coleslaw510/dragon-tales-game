@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#5cc2f0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Dragon Tales</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ ISLAND ============ -->
+  <div id="viewport">
+    <div id="world">
+      <img id="terrain" src="art/build/terrain.jpg" alt="" draggable="false">
+      <div id="objects"></div>
+      <div id="ghost" hidden></div>
+    </div>
+  </div>
+
+  <!-- ============ HUD ============ -->
+  <header id="hud">
+    <div class="plaque small" id="title-plaque">Dragon Tales</div>
+    <div class="hud-right">
+      <div class="counter" id="gold-counter">
+        <span class="coin-icon"></span><span id="gold-value">0</span>
+      </div>
+      <div class="counter" id="egg-counter">
+        <span class="egg-icon"></span><span id="egg-value">0</span>
+      </div>
+      <button class="icon-btn" id="btn-settings" aria-label="Settings">
+        <svg viewBox="0 0 24 24"><path d="M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2zm8.6 3.6c0 .5 0 1-.1 1.5l2 1.5-2 3.4-2.4-.9c-.8.6-1.6 1.1-2.5 1.4l-.4 2.5h-4l-.4-2.5c-.9-.3-1.7-.8-2.5-1.4l-2.4.9-2-3.4 2-1.5c-.1-.5-.1-1-.1-1.5s0-1 .1-1.5l-2-1.5 2-3.4 2.4.9c.8-.6 1.6-1.1 2.5-1.4L10.2 2h4l.4 2.5c.9.3 1.7.8 2.5 1.4l2.4-.9 2 3.4-2 1.5c.1.5.1 1 .1 1.5z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <button id="btn-collect-all" class="pill-btn" hidden>Collect <span id="collect-all-amount"></span></button>
+
+  <!-- ============ BUILD TRAY ============ -->
+  <div id="tray" hidden>
+    <div class="tray-head">
+      <span>Build</span>
+      <button class="tray-close" id="tray-close">Done</button>
+    </div>
+    <div class="tray-rail" id="tray-rail"></div>
+  </div>
+
+  <!-- ============ SELECTED OBJECT CARD ============ -->
+  <div id="obj-card" hidden></div>
+
+  <!-- ============ DOCK ============ -->
+  <nav id="dock">
+    <button class="tab active" data-tab="island">
+      <svg viewBox="0 0 24 24"><path d="M12 3.2c1.5 1.9 2.3 3.5 2.3 5 0 1.5-1 2.6-2.3 2.6s-2.3-1.1-2.3-2.6c0-1.5.8-3.1 2.3-5zM2.6 18.6C4 15.4 7.6 13.2 12 13.2s8 2.2 9.4 5.4z"/></svg>
+      <span>Island</span>
+    </button>
+    <button class="tab" data-tab="build">
+      <svg viewBox="0 0 24 24"><path d="M4 20V10l8-6 8 6v10h-6v-6h-4v6H4z"/></svg>
+      <span>Build</span>
+    </button>
+    <button class="tab" data-tab="nest">
+      <svg viewBox="0 0 24 24"><path d="M12 2c3.3 0 6 4 6 8.5S15.3 22 12 22s-6-7-6-11.5S8.7 2 12 2z"/></svg>
+      <span>Nest</span>
+    </button>
+    <button class="tab" data-tab="codex">
+      <svg viewBox="0 0 24 24"><path d="M12 5.2C10 3.7 7.3 3.3 4 3.8v15.4c3.3-.5 6-.1 8 1.4 2-1.5 4.7-1.9 8-1.4V3.8c-3.3-.5-6-.1-8 1.4z"/></svg>
+      <span>Codex</span>
+    </button>
+  </nav>
+
+  <!-- ============ NEST SCREEN ============ -->
+  <section id="screen-nest" class="screen" hidden>
+    <div class="screen-head">
+      <button class="back-btn" data-close="nest">‹</button>
+      <div class="plaque small">Nest</div>
+      <div class="spacer"></div>
+    </div>
+
+    <div class="nest-stage">
+      <div class="parent-slot" id="slot-a" data-slot="a">
+        <img alt=""><span class="slot-name">Pick a dragon</span>
+      </div>
+      <div class="element-ring" id="element-ring"></div>
+      <div class="parent-slot" id="slot-b" data-slot="b">
+        <img alt=""><span class="slot-name">Pick a dragon</span>
+      </div>
+    </div>
+
+    <div class="possible-panel">
+      <div class="panel-label">Possible</div>
+      <div class="possible-row" id="possible-row"></div>
+      <div class="pity-note" id="pity-note"></div>
+    </div>
+
+    <div class="nest-eggs" id="nest-eggs"></div>
+    <button class="btn-primary wide" id="btn-breed" disabled>Breed</button>
+  </section>
+
+  <!-- ============ CODEX SCREEN ============ -->
+  <section id="screen-codex" class="screen" hidden>
+    <div class="screen-head">
+      <button class="back-btn" data-close="codex">‹</button>
+      <div class="plaque small">Codex</div>
+      <div class="codex-count" id="codex-count">0 / 0</div>
+    </div>
+    <div class="codex-grid" id="codex-grid"></div>
+  </section>
+
+  <!-- ============ PICKER SHEET ============ -->
+  <div id="sheet" hidden>
+    <div class="sheet-panel">
+      <div class="sheet-head"><span>Choose a dragon</span><button id="sheet-close">Cancel</button></div>
+      <div class="sheet-list" id="sheet-list"></div>
+    </div>
+  </div>
+
+  <!-- ============ MODAL ============ -->
+  <div id="modal" hidden></div>
+
+  <div id="toast" hidden></div>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
