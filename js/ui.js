@@ -102,10 +102,13 @@ export function initUI(theState, theHooks) {
 function renderIslands() {
   const home = art('terrain', 'art/build/terrain.jpg');
   const wild = art('island-plate-wild', home);
-  el.islands.innerHTML = ISLANDS.map((is) => {
+  el.islands.innerHTML = ISLANDS.map((is, i) => {
     const b = boundsFor(is);
+    // Plates overlap; their facing edges cross-fade so the world reads as one
+    // continuous sky. The outer edges of the world are never faded.
+    const fade = `${i > 0 ? ' fade-l' : ''}${i < ISLANDS.length - 1 ? ' fade-r' : ''}`;
     return `
-    <div class="island-plate${is.wild ? ' wild' : ''}" style="left:${is.x}px">
+    <div class="island-plate${is.wild ? ' wild' : ''}${fade}" style="left:${is.x}px">
       <img src="${is.wild ? wild : home}" alt="" draggable="false">
       <div class="island-grid" style="left:${b.x1}px;top:${b.y1}px;
         width:${b.x2 - b.x1}px;height:${b.y2 - b.y1}px"></div>
@@ -145,7 +148,9 @@ function bindIslandBar() {
     closeSheet();
     clearSelection();
     const b = boundsFor(is);
-    centerOn(is.x + ISLAND_W / 2, (b.y1 + b.y2) / 2 - 40, Math.max(camera.scale, camera.fitScale * 1.35), true);
+    // Tapping a chip always shows that whole island, so it doubles as the way
+    // out of a deep zoom.
+    centerOn(is.x + ISLAND_W / 2, (b.y1 + b.y2) / 2 - 40, camera.fitScale, true);
   });
 }
 

@@ -1,6 +1,6 @@
 // Dragon Tales — camera: pan, pinch zoom, double-tap zoom, screen/world conversion.
 
-import { WORLD, ISLAND_W, ISLAND_H } from './data.js';
+import { WORLD, ISLAND_W, ISLAND_H, ISLANDS } from './data.js';
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -16,6 +16,8 @@ export const camera = {
 let viewportEl = null;
 let worldEl = null;
 let panLocked = false;
+let lastVW = 0;
+let lastVH = 0;
 
 // While a building is being dragged the camera must stay put.
 export function setPanLocked(value) { panLocked = value; }
@@ -27,18 +29,25 @@ export function initCamera(viewport, world) {
   worldEl.style.height = `${WORLD.height}px`;
   recalcLimits();
   camera.scale = camera.fitScale * 1.12;
-  centerOn(WORLD.width / 2, WORLD.height * 0.42);
+  centerOn(ISLANDS[0].x + ISLAND_W / 2, ISLAND_H * 0.42);
   apply();
 }
 
 export function recalcLimits() {
   if (!viewportEl) return;
-  const vw = viewportEl.clientWidth;
-  const vh = viewportEl.clientHeight;
+  // iOS reports 0 (or stale) sizes while the browser chrome is moving, so fall
+  // back to the window instead of computing a nonsense fit scale.
+  const vw = Math.max(1, viewportEl.clientWidth || window.innerWidth || 1);
+  const vh = Math.max(1, viewportEl.clientHeight || window.innerHeight || 1);
+  lastVW = vw;
+  lastVH = vh;
   // The furthest out is one whole island on screen (the other islands are a
   // pan away); the furthest in is deep enough to see single tiles.
-  camera.fitScale = Math.min(vw / ISLAND_W, vh / ISLAND_H);
-  camera.minScale = camera.fitScale;
+  const fit = Math.min(vw / ISLAND_W, vh / ISLAND_H);
+  camera.fitScale = Number.isFinite(fit) && fit > 0.02 ? fit : 0.2;
+  // Never let the floor climb above a comfortable whole-island view: if it did,
+  // the player would be stuck zoomed in with no way back out.
+  camera.minScale = Math.min(camera.fitScale, 0.6);
   camera.maxScale = Math.max(camera.fitScale * 9, 2.4);
   camera.scale = clamp(camera.scale, camera.minScale, camera.maxScale);
 }
@@ -53,6 +62,9 @@ function clampCamera() {
 }
 
 export function apply() {
+  if (viewportEl && (viewportEl.clientWidth !== lastVW || viewportEl.clientHeight !== lastVH)) {
+    recalcLimits();
+  }
   clampCamera();
   worldEl.style.transform = `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`;
 }
@@ -74,6 +86,9 @@ export function centerOn(wx, wy, scale = camera.scale, smooth = false) {
 }
 
 export function zoomAt(clientX, clientY, factor, smooth = false) {
+  if (viewportEl && (viewportEl.clientWidth !== lastVW || viewportEl.clientHeight !== lastVH)) {
+    recalcLimits();
+  }
   const rect = viewportEl.getBoundingClientRect();
   const px = clientX - rect.left;
   const py = clientY - rect.top;
@@ -85,6 +100,12 @@ export function zoomAt(clientX, clientY, factor, smooth = false) {
   camera.scale = next;
   if (smooth) glide(true);
   apply();
+}
+
+// Back to the whole island at a glance — the guaranteed way out of any zoom.
+export function resetView(wx, wy, smooth = true) {
+  recalcLimits();
+  centerOn(wx, wy, camera.fitScale, smooth);
 }
 
 // Double tap: in to a comfortable working zoom, or back out to the whole island.
@@ -119,16 +140,42 @@ export function attachGestures(shouldPan) {
   let pinchScale = 1;
   let lastTap = { t: 0, x: 0, y: 0 };
 
+  // The pinch baseline has to be rebuilt every time the set of fingers changes,
+  // otherwise a dropped touch (iOS sometimes skips pointerup) leaves a stale
+  // distance behind and the zoom sticks.
+  const rebaseline = () => {
+    pinchStart = 0;
+    if (pointers.size < 2) return;
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (d > 12) { pinchStart = d; pinchScale = camera.scale; }
+  };
+
+  const forget = (id) => {
+    pointers.delete(id);
+    if (pointers.size >= 2) rebaseline();
+    else if (pointers.size === 1) {
+      const [p] = [...pointers.values()];
+      last = { x: p.x, y: p.y };
+      panning = !panLocked;
+      pinchStart = 0;
+    } else { panning = false; last = null; pinchStart = 0; }
+  };
+
   const onDown = (e) => {
+    // A fresh primary touch means anything still in the map is dead.
+    if (e.isPrimary) pointers.clear();
+    recalcLimits();
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // Three fingers is noise; keep the two newest.
+    while (pointers.size > 2) pointers.delete(pointers.keys().next().value);
     if (pointers.size === 1) {
       panning = !panLocked && shouldPan(e);
       last = { x: e.clientX, y: e.clientY };
-    } else if (pointers.size === 2) {
+      pinchStart = 0;
+    } else {
       panning = false;
-      const [a, b] = [...pointers.values()];
-      pinchStart = Math.hypot(a.x - b.x, a.y - b.y);
-      pinchScale = camera.scale;
+      rebaseline();
     }
   };
 
@@ -139,11 +186,10 @@ export function attachGestures(shouldPan) {
     if (pointers.size >= 2) {
       const [a, b] = [...pointers.values()];
       const dist = Math.hypot(a.x - b.x, a.y - b.y);
-      if (pinchStart > 0) {
-        const target = clamp(pinchScale * (dist / pinchStart), camera.minScale, camera.maxScale);
-        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-        zoomAt(mid.x, mid.y, target / camera.scale);
-      }
+      if (!(pinchStart > 12)) { rebaseline(); return; }
+      const target = clamp(pinchScale * (dist / pinchStart), camera.minScale, camera.maxScale);
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      zoomAt(mid.x, mid.y, target / camera.scale);
       return;
     }
 
@@ -155,14 +201,7 @@ export function attachGestures(shouldPan) {
   };
 
   const onUp = (e) => {
-    pointers.delete(e.pointerId);
-    if (pointers.size < 2) pinchStart = 0;
-    if (pointers.size === 0) { panning = false; last = null; }
-    else if (pointers.size === 1) {
-      const [p] = [...pointers.values()];
-      last = { x: p.x, y: p.y };
-      panning = true;
-    }
+    forget(e.pointerId);
 
     // double tap on empty island zooms in / back out
     if (e.type === 'pointerup' && !e.target.closest('.building, .dragon, .tree')) {
@@ -188,6 +227,16 @@ export function attachGestures(shouldPan) {
   viewportEl.addEventListener('pointermove', onMove);
   viewportEl.addEventListener('pointerup', onUp);
   viewportEl.addEventListener('pointercancel', onUp);
+  viewportEl.addEventListener('lostpointercapture', onUp);
+  viewportEl.addEventListener('pointerleave', onUp);
   viewportEl.addEventListener('wheel', onWheel, { passive: false });
-  window.addEventListener('resize', () => { recalcLimits(); apply(); });
+  // Anything that can change the usable screen size re-syncs the zoom limits.
+  const resync = () => { recalcLimits(); apply(); };
+  window.addEventListener('resize', resync);
+  window.addEventListener('orientationchange', resync);
+  window.addEventListener('pageshow', resync);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) resync(); });
+  window.visualViewport?.addEventListener('resize', resync);
+  // Stop iOS from page-zooming under the game's own pinch.
+  document.addEventListener('gesturestart', (e) => e.preventDefault());
 }

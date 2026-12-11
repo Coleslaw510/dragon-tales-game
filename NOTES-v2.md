@@ -61,3 +61,21 @@ python3 tools/live-check.py       # live Pages smoke test
 - Eggs are still two images with CSS colour filters; per-element eggs would be nicer (prompts exist).
 - No combat system yet (the user's longer-term wish list).
 - Unused art left in art/build: dragon-cinder-wyrm, dragon-thornback, dragon-dark, habitat-dark, nest.png.
+
+---
+
+# v2.2 (2026-12-11) — zoom, one world, codex framing
+
+- Stuck zoom: the pointer map could keep a dead finger (iOS drops `pointerup` when the chrome
+  moves), so `pointers.size` stayed at 2 and the pinch baseline went stale — the camera froze.
+  world.js now: clears the map on a new primary touch, trims to the two newest fingers, rebuilds the
+  pinch baseline on every finger change, re-derives limits from the live viewport on every gesture
+  and on resize/rotation/pageshow/visibilitychange/visualViewport resize, and clamps minScale to
+  min(fitScale, 0.6). `gesturestart` is prevented so Safari can't page-zoom. Island chips now always
+  frame the whole island, so they are a guaranteed escape from a deep zoom.
+- One world: ISLAND_OVERLAP 120, ISLAND_STEP 1480, WORLD 4560 wide. Plates overlap and cross-fade
+  (mask-image on .fade-r / .fade-l img). islandAt() uses step-sized bands. ART_VERSION 3 shifts old
+  saves from stride 2200 onto the new positions.
+- Codex: optimize_art.py crops dragons/eggs to the alpha bbox and pastes them centred on a square
+  canvas (4% pad); .codex-card min-height 132, img 64px square, justify-content centre.
+- New test: tools/test-zoom.py (CDP touch pinches, dropped touch, double-tap escape, square codex art).

@@ -5,6 +5,24 @@ Runs as a web app on an iPhone now; wraps into an IPA later.
 
 Play: https://coleslaw510.github.io/dragon-tales-game/
 
+## v2.2 — camera you cannot get stuck in, one continuous world
+
+**Zoom cannot wedge.** The gesture map is rebuilt whenever the set of fingers changes, a new primary
+touch clears anything stale (iOS sometimes swallows a `pointerup`), three fingers are trimmed to the
+two newest, and the zoom floor is re-derived from the live viewport on every gesture, resize,
+rotation, `visualViewport` change and tab return. `gesturestart` is swallowed so Safari cannot
+page-zoom underneath the game. Three ways out of a deep zoom: pinch in, double-tap, or tap any
+island chip (which now always frames that whole island).
+
+**One continuous world.** The 600px of sky between islands is gone: plates overlap by 120px and
+cross-fade over that band, so panning from Home Island into Wildwood reads as one landscape with a
+soft haze at the join instead of a wall of blue. Saves from the old spacing slide their buildings
+and trees onto the new island positions (`ART_VERSION` 3).
+
+**Codex framing.** The art AI frames every dragon differently, which left some silhouettes sitting
+high in their card. `tools/optimize_art.py` now crops each dragon and egg to its visible pixels and
+re-pastes it centred on a square canvas, so every card is framed identically.
+
 ## v2.0 — ten elements, three islands, breeding cave
 
 **Elements.** Fire, Water, Earth, Air, Lightning, Plant, Ice, Light, Metal, Star. Dragons are named

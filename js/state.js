@@ -6,7 +6,9 @@ import {
 } from './data.js';
 
 const SAVE_KEY = 'dragontales.save.v5';
-const ART_VERSION = 2;
+const ART_VERSION = 3;
+// Islands used to sit 600px of sky apart; they now overlap slightly.
+const LEGACY_ISLAND_STRIDE = ISLAND_W + 600;
 let uidCounter = 1;
 const nextUid = () => `o${uidCounter++}`;
 
@@ -19,7 +21,14 @@ export const snap = (x, y) => ({ x: snapX(x), y: snapY(y) });
 
 // ------------------------------------------------------------------ islands
 export function islandAt(x) {
-  return ISLANDS.find((i) => x >= i.x && x <= i.x + ISLAND_W) || null;
+  // The plates overlap by a small cross-fade, so each island owns the band up
+  // to the next island rather than the full plate width.
+  for (let i = 0; i < ISLANDS.length; i += 1) {
+    const is = ISLANDS[i];
+    const end = i < ISLANDS.length - 1 ? ISLANDS[i + 1].x : is.x + ISLAND_W;
+    if (x >= is.x && x < end) return is;
+  }
+  return null;
 }
 
 export function islandById(id) {
@@ -104,13 +113,25 @@ export function loadGame() {
     // v2.1 moved the wild islands onto their own jungle plate. Regrow the trees
     // on any wild island nobody has built on yet; leave built ones alone.
     if (merged.artV !== ART_VERSION) {
-      const built = new Set(merged.buildings
-        .map((b) => islandAt(b.x))
-        .filter((is) => is && is.wild)
-        .map((is) => is.id));
-      merged.trees = merged.trees.filter((t) => built.has(t.island));
-      for (const is of ISLANDS) {
-        if (is.wild && !built.has(is.id)) merged.trees.push(...makeTrees(is));
+      if (!(merged.artV >= 2)) {
+        const built = new Set(merged.buildings
+          .map((b) => islandAt(b.x))
+          .filter((is) => is && is.wild)
+          .map((is) => is.id));
+        merged.trees = merged.trees.filter((t) => built.has(t.island));
+        for (const is of ISLANDS) {
+          if (is.wild && !built.has(is.id)) merged.trees.push(...makeTrees(is));
+        }
+      }
+      // v2.2 closed the sky gaps between islands, so everything saved against
+      // the old spacing slides over to its island's new home.
+      if (!(merged.artV >= 3)) {
+        const shift = (x) => {
+          const i = Math.min(ISLANDS.length - 1, Math.max(0, Math.floor(x / LEGACY_ISLAND_STRIDE)));
+          return x + ISLANDS[i].x - i * LEGACY_ISLAND_STRIDE;
+        };
+        for (const b of merged.buildings) b.x = shift(b.x);
+        for (const t of merged.trees) t.x = shift(t.x);
       }
       merged.artV = ART_VERSION;
     }

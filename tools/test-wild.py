@@ -27,7 +27,9 @@ async def main():
             const blocked = m.placementProblem(s, 'habitat-earth', t.x, t.y);
             const sky = m.placementProblem(s, 'habitat-earth', 2400, 400);
             // clear the tree and try again
-            const cleared = m.clearTree(s, t.uid);
+            // clear the tree and its close neighbours, like a player would
+            for (const near of s.trees.filter(x => x.island === 'wild1'
+                 && Math.hypot(x.x - t.x, (x.y - t.y) * 0.72) < 240)) m.clearTree(s, near.uid);
             const after = m.placementProblem(s, 'habitat-earth', t.x, t.y);
             const built = m.addBuilding(s, 'habitat-earth', t.x, t.y);
             window.DT.ui.refreshAll();

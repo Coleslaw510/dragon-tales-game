@@ -63,7 +63,7 @@ html, body {
   will-change: transform;
 }
 
-/* three island plates side by side, sky in the gaps */
+/* three island plates, overlapping and cross-faded so the sky is continuous */
 #islands { position: absolute; inset: 0; }
 .island-plate {
   position: absolute;
@@ -71,6 +71,17 @@ html, body {
   width: 1600px;
   height: 2844px;
   pointer-events: none;
+  --fade: 120px;
+}
+/* facing edges dissolve into each other: the left island's right edge fades out
+   while its neighbour's left edge fades in over the same 200px band */
+.island-plate.fade-r {
+  -webkit-mask-image: linear-gradient(to right, #000 0, #000 calc(100% - var(--fade)), transparent 100%);
+  mask-image: linear-gradient(to right, #000 0, #000 calc(100% - var(--fade)), transparent 100%);
+}
+.island-plate.fade-l img {
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade));
+  mask-image: linear-gradient(to right, transparent 0, #000 var(--fade));
 }
 .island-plate img {
   width: 100%;
@@ -732,10 +743,12 @@ html, body {
   flex-direction: column;
   align-items: center;
   gap: 2px;
-  min-height: 108px;
-  justify-content: flex-end;
+  min-height: 132px;
+  justify-content: center;
 }
-.codex-card img { width: 66px; height: 66px; object-fit: contain; }
+/* the art is normalised to a centred square (tools/optimize_art.py), so a
+   square contain box puts every silhouette dead centre */
+.codex-card img { width: 64px; height: 64px; object-fit: contain; flex: 0 0 auto; }
 .codex-card.locked { background: #efe3c6; }
 .codex-card.locked img { filter: brightness(0) saturate(0) opacity(0.2); }
 .codex-card .cc-name { font-size: 11px; font-weight: 600; color: var(--brown); text-align: center; line-height: 1.1; }

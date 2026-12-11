@@ -6,16 +6,19 @@ import { art } from './art.js';
 // Three islands side by side. Each plate is 1600 x 2844; the gap is sky.
 export const ISLAND_W = 1600;
 export const ISLAND_H = 2844;
-export const ISLAND_GAP = 600;
+// Islands butt up against each other and cross-fade over the overlap, so panning
+// reads as one continuous sky instead of plates floating in blue.
+export const ISLAND_OVERLAP = 120;
+export const ISLAND_STEP = ISLAND_W - ISLAND_OVERLAP;
 
 export const ISLANDS = [
   { id: 'home', name: 'Home Island', x: 0, wild: false },
-  { id: 'wild1', name: 'Wildwood', x: ISLAND_W + ISLAND_GAP, wild: true },
-  { id: 'wild2', name: 'Tangleroot', x: (ISLAND_W + ISLAND_GAP) * 2, wild: true },
+  { id: 'wild1', name: 'Wildwood', x: ISLAND_STEP, wild: true },
+  { id: 'wild2', name: 'Tangleroot', x: ISLAND_STEP * 2, wild: true },
 ];
 
 export const WORLD = {
-  width: (ISLAND_W + ISLAND_GAP) * ISLANDS.length - ISLAND_GAP,
+  width: ISLAND_STEP * (ISLANDS.length - 1) + ISLAND_W,
   height: ISLAND_H,
 };
 
