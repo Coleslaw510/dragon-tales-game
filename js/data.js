@@ -246,7 +246,7 @@ export const PLAYER = {
   maxLevel: 40,
   xpNeed: (level) => 60 + (level - 1) * 40,
   startGems: 25000,           // generous on purpose: testing speed-ups
-  xp: { collect: 1, perGold: 25, hatch: 25, breed: 15, harvest: 10, clear: 20, feed: 5, battle: 40 },
+  xp: { collect: 1, perGold: 10, hatch: 25, breed: 15, harvest: 10, clear: 20, feed: 5, battle: 40 },
 };
 
 

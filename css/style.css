@@ -1326,7 +1326,13 @@ html, body {
 #battle-field { display: flex; flex-direction: column; gap: 10px; padding: 0 12px; flex: 1; }
 #battle-field .battle-moves { margin-top: 2px; flex: 0 0 auto; }
 #battle-field #btn-flee { flex: 0 0 auto; }
-#battle-field .battle-log { flex: 1 1 auto; height: auto; }
+#battle-field .battle-log {
+  flex: 1 1 auto;
+  height: auto;
+  padding-top: 12px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 16px);
+}
 #battle-setup { display: flex; flex-direction: column; flex: 1; }
 #battle-setup #btn-fight { margin-top: auto; margin-bottom: 6px; }
 #battle-field .battle-log { min-height: 92px; }
@@ -1397,4 +1403,13 @@ html, body {
   0% { transform: scale(1); }
   35% { transform: scale(1.28); box-shadow: 0 0 0 6px rgba(255, 226, 122, 0.7), 0 3px 0 rgba(58, 31, 13, 0.5); }
   100% { transform: scale(1); }
+}
+
+.mv-dot {
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+  vertical-align: 1px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
 }

@@ -115,7 +115,7 @@ both Epic + Legendary), so LEGENDARY_PAIRS is gone. Species ids are unchanged (`
 ## v3.0 — levels, gates, gems, real timers, battles
 
 **Player level.** `state.player = { level, xp }`; `playerXpNeed(level) = 60 + (level-1)*40`, cap 40.
-`addPlayerXp(state, n)` returns levels gained. XP sources (`PLAYER.xp` in data.js): collect 1 per 25
+`addPlayerXp(state, n)` returns levels gained. XP sources (`PLAYER.xp` in data.js): collect 1 per 10
 gold, hatch 25, breed 15, harvest 10, clear tree 20, feed 5, battle 40. Every source calls addPlayerXp
 inside state.js so the UI never has to remember.
 

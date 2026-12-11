@@ -255,7 +255,7 @@ function infoFor(kind) {
   ].filter(Boolean);
   return {
     title: `Keeper level ${prog.level}`, icon: '',
-    body: 'You earn keeper XP by collecting gold, hatching eggs, breeding, harvesting, clearing trees and winning battles. Levels unlock dragons, habitats and crops.',
+    body: 'You earn keeper XP by collecting gold (1 per 10), hatching eggs, breeding, harvesting, clearing trees and winning battles. Levels unlock dragons, habitats and crops.',
     rows: [
       prog.maxed ? 'Top level reached' : `${fmt(prog.xp)} / ${fmt(prog.need)} xp to level ${nextLevel}`,
       next.length ? `Next level: ${next.join(' · ')}` : '',
@@ -1548,8 +1548,10 @@ function renderField() {
   el.battleMoves.innerHTML = me.moves.map((m, i) => {
     const ok = moveAvailable(m);
     const eff = m.kind === 'heal' ? '' : effectivenessLabelFor(m, battle.foes[battle.foeIdx]);
+    const dot = m.element
+      ? `<i class="mv-dot" style="background:${ELEMENTS[m.element].color}"></i>` : '';
     return `<button class="move-btn" data-move="${i}" ${ok && battle.turn === 'player' ? '' : 'disabled'}>
-      ${m.name}<small>${m.kind === 'heal' ? 'heal' : `pow ${m.power}${eff ? ` · ${eff}` : ''}`}</small>
+      ${dot}${m.name}<small>${m.kind === 'heal' ? 'heal once' : `pow ${m.power}${eff ? ` · ${eff}` : ''}`}</small>
     </button>`;
   }).join('');
   el.battleMoves.querySelectorAll('[data-move]').forEach((b) => {
