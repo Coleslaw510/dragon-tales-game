@@ -1,4 +1,4 @@
-// Dragon Tales — camera: pan, pinch zoom, and screen/world conversion.
+// Dragon Tales — camera: pan, pinch zoom, double-tap zoom, screen/world conversion.
 
 import { WORLD } from './data.js';
 
@@ -8,8 +8,9 @@ export const camera = {
   x: 0,
   y: 0,
   scale: 0.35,
-  minScale: 0.3,
-  maxScale: 1.15,
+  minScale: 0.2,
+  maxScale: 2.4,
+  fitScale: 0.2,
 };
 
 let viewportEl = null;
@@ -22,9 +23,11 @@ export function setPanLocked(value) { panLocked = value; }
 export function initCamera(viewport, world) {
   viewportEl = viewport;
   worldEl = world;
+  worldEl.style.width = `${WORLD.width}px`;
+  worldEl.style.height = `${WORLD.height}px`;
   recalcLimits();
-  camera.scale = camera.minScale * 1.12;
-  centerOn(600, 780);
+  camera.scale = camera.fitScale * 1.12;
+  centerOn(WORLD.width / 2, WORLD.height * 0.42);
   apply();
 }
 
@@ -32,9 +35,11 @@ export function recalcLimits() {
   if (!viewportEl) return;
   const vw = viewportEl.clientWidth;
   const vh = viewportEl.clientHeight;
-  // contain-fit: you can pull back far enough to see the whole island
-  camera.minScale = Math.min(vw / WORLD.width, vh / WORLD.height) * 0.94;
-  camera.maxScale = Math.max(camera.minScale * 4.2, 1.25);
+  // The furthest out is the whole island on screen; the furthest in is deep
+  // enough to see single tiles.
+  camera.fitScale = Math.min(vw / WORLD.width, vh / WORLD.height);
+  camera.minScale = camera.fitScale;
+  camera.maxScale = Math.max(camera.fitScale * 9, 2.4);
   camera.scale = clamp(camera.scale, camera.minScale, camera.maxScale);
 }
 
@@ -52,16 +57,23 @@ export function apply() {
   worldEl.style.transform = `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`;
 }
 
-export function centerOn(wx, wy, scale = camera.scale) {
+// Programmatic moves glide; finger gestures do not.
+function glide(on) {
+  worldEl.style.transition = on ? 'transform 0.26s cubic-bezier(.25,.9,.3,1)' : 'none';
+  if (on) setTimeout(() => { if (worldEl) worldEl.style.transition = 'none'; }, 280);
+}
+
+export function centerOn(wx, wy, scale = camera.scale, smooth = false) {
   camera.scale = clamp(scale, camera.minScale, camera.maxScale);
   const vw = viewportEl.clientWidth;
   const vh = viewportEl.clientHeight;
   camera.x = vw / 2 - wx * camera.scale;
   camera.y = vh / 2 - wy * camera.scale;
+  if (smooth) glide(true);
   apply();
 }
 
-export function zoomAt(clientX, clientY, factor) {
+export function zoomAt(clientX, clientY, factor, smooth = false) {
   const rect = viewportEl.getBoundingClientRect();
   const px = clientX - rect.left;
   const py = clientY - rect.top;
@@ -71,7 +83,14 @@ export function zoomAt(clientX, clientY, factor) {
   camera.x = px - (px - camera.x) * (next / old);
   camera.y = py - (py - camera.y) * (next / old);
   camera.scale = next;
+  if (smooth) glide(true);
   apply();
+}
+
+// Double tap: in to a comfortable working zoom, or back out to the whole island.
+export function toggleZoom(clientX, clientY) {
+  const target = camera.scale < camera.fitScale * 1.8 ? camera.fitScale * 2.6 : camera.fitScale * 0.95;
+  zoomAt(clientX, clientY, target / camera.scale, true);
 }
 
 export function screenToWorld(clientX, clientY) {
@@ -98,6 +117,7 @@ export function attachGestures(shouldPan) {
   let last = null;
   let pinchStart = 0;
   let pinchScale = 1;
+  let lastTap = { t: 0, x: 0, y: 0 };
 
   const onDown = (e) => {
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -143,11 +163,25 @@ export function attachGestures(shouldPan) {
       last = { x: p.x, y: p.y };
       panning = true;
     }
+
+    // double tap on empty island zooms in / back out
+    if (e.type === 'pointerup' && !e.target.closest('.building, .dragon')) {
+      const now = Date.now();
+      const near = Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30;
+      if (now - lastTap.t < 300 && near) {
+        toggleZoom(e.clientX, e.clientY);
+        lastTap = { t: 0, x: 0, y: 0 };
+      } else {
+        lastTap = { t: now, x: e.clientX, y: e.clientY };
+      }
+    }
   };
 
   const onWheel = (e) => {
     e.preventDefault();
-    zoomAt(e.clientX, e.clientY, e.deltaY < 0 ? 1.12 : 0.89);
+    const step = Math.min(Math.abs(e.deltaY) / 120, 3);
+    const factor = e.deltaY < 0 ? 1 + 0.09 * step : 1 / (1 + 0.09 * step);
+    zoomAt(e.clientX, e.clientY, factor);
   };
 
   viewportEl.addEventListener('pointerdown', onDown);

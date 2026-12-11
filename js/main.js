@@ -1,8 +1,8 @@
 // Dragon Tales — boot and loop.
 
-import { SPECIES, BUILDINGS, CONFIG } from './data.js';
+import { SPECIES, BUILDINGS, CONFIG, GRID, WORLD } from './data.js';
 import { loadGame, saveGame, wipeSave, tick, newGame, assignHomes } from './state.js';
-import { initCamera, attachGestures, camera } from './world.js';
+import { initCamera, attachGestures, camera, recalcLimits } from './world.js';
 import * as ui from './ui.js';
 
 const viewport = document.querySelector('#viewport');
@@ -11,7 +11,13 @@ const worldEl = document.querySelector('#world');
 let state = loadGame();
 assignHomes(state);
 
+// keep the DOM in sync with the data sizes
+worldEl.style.width = `${WORLD.width}px`;
+worldEl.style.height = `${WORLD.height}px`;
+document.querySelector('#grid').style.backgroundSize = `${GRID.x}px ${GRID.y}px`;
+
 initCamera(viewport, worldEl);
+recalcLimits();
 
 ui.initUI(state, {
   save: () => saveGame(state),
@@ -58,8 +64,10 @@ setTimeout(() => {
   if (state.tutorial.collected) return;
   if (!state.dragons.length) {
     ui.toast('Tap the hatchery to buy your first egg');
+  } else if (state.dragons.some((d) => !d.home)) {
+    ui.toast('A dragon needs a habitat. Open Build');
   } else {
-    ui.toast('Tap a dragon to collect embers');
+    ui.toast('Tap a full coin bubble to collect');
   }
 }, 1400);
 

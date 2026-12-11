@@ -22,7 +22,6 @@
       <img id="terrain" src="art/build/terrain.jpg" alt="" draggable="false">
       <div id="grid"></div>
       <div id="objects"></div>
-      <div id="ghost" hidden></div>
     </div>
   </div>
 
@@ -32,6 +31,9 @@
     <div class="hud-right">
       <div class="counter" id="gold-counter">
         <span class="coin-icon"></span><span id="gold-value">0</span>
+      </div>
+      <div class="counter" id="food-counter">
+        <span class="food-icon"></span><span id="food-value">0</span>
       </div>
       <div class="counter" id="egg-counter">
         <span class="egg-icon"></span><span id="egg-value">0</span>
@@ -43,16 +45,6 @@
   </header>
 
   <button id="btn-collect-all" class="pill-btn" hidden>Collect <span id="collect-all-amount"></span></button>
-
-  <!-- ============ BUILD TRAY ============ -->
-  <div id="tray" hidden>
-    <div class="tray-head">
-      <span>Build</span>
-      <button class="tray-close" id="tray-close">Done</button>
-    </div>
-    <p class="tray-note" id="tray-note" hidden></p>
-    <div class="tray-rail" id="tray-rail"></div>
-  </div>
 
   <!-- ============ SELECTED OBJECT CARD ============ -->
   <div id="obj-card" hidden></div>
@@ -77,6 +69,18 @@
       <span>Codex</span>
     </button>
   </nav>
+
+  <!-- ============ BUILD SCREEN ============ -->
+  <section id="screen-build" class="screen" hidden>
+    <div class="screen-head">
+      <button class="back-btn" data-close="build">‹</button>
+      <div class="plaque small">Build</div>
+      <div class="spacer"></div>
+      <div class="codex-count"><span class="coin-icon"></span><span id="build-gold">0</span></div>
+    </div>
+    <p class="build-note" id="build-note" hidden></p>
+    <div class="build-grid" id="build-grid"></div>
+  </section>
 
   <!-- ============ NEST SCREEN ============ -->
   <section id="screen-nest" class="screen" hidden>
@@ -116,11 +120,12 @@
     <div class="codex-grid" id="codex-grid"></div>
   </section>
 
-  <!-- ============ PICKER SHEET ============ -->
+  <!-- ============ GENERIC SHEET ============ -->
   <div id="sheet" hidden>
     <div class="sheet-panel">
-      <div class="sheet-head"><span>Choose a dragon</span><button id="sheet-close">Cancel</button></div>
+      <div class="sheet-head"><span id="sheet-title">Choose</span><button id="sheet-close">Cancel</button></div>
       <div class="sheet-list" id="sheet-list"></div>
+      <div class="sheet-foot" id="sheet-foot" hidden></div>
     </div>
   </div>
 

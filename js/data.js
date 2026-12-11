@@ -1,13 +1,15 @@
 // Dragon Tales — content. Everything here is authored data, not logic.
 // Adding a dragon or a building means adding one entry and one image.
 
-export const WORLD = { width: 1200, height: 2133 };
+// The island plate is 1.33x wider than the art file, so buildings read smaller
+// against it and there is room for a full island of habitats.
+export const WORLD = { width: 1600, height: 2844 };
 
 // Grass the player can build on, in world pixels.
 // Buildings snap to this grid, which keeps the island tidy.
 export const GRID = { x: 80, y: 70 };
 
-export const BUILD_BOUNDS = { x1: 130, y1: 330, x2: 1075, y2: 1330 };
+export const BUILD_BOUNDS = { x1: 175, y1: 445, x2: 1430, y2: 1775 };
 
 export const ELEMENTS = {
   fire:   { name: 'Fire',   color: '#f0562f', deep: '#a32b12' },
@@ -63,7 +65,7 @@ export const SPECIES = {
     blurb: 'Polite. Arrives without a sound and leaves the same way.', rate: 2.2,
   },
 
-  // ---- hybrids. Art not drawn yet; the game falls back to a silhouette.
+  // ---- hybrids
   steam_drake: {
     name: 'Steam Dragon', elements: ['fire', 'water'], tier: 2,
     sprite: 'art/build/dragon-steam-drake.png', egg: 'art/build/egg-fire.png',
@@ -105,55 +107,76 @@ export const SPECIES = {
 export const STARTERS = ['ember_drake', 'verdant_wyrm'];
 
 // ---------------------------------------------------------------- buildings
-// w/h are display size in world pixels, at zoom 1.
+// w is display width in world pixels at zoom 1. Nothing here earns gold:
+// only dragons do, and only once they live in a habitat.
 export const BUILDINGS = {
   nest: {
     name: 'Hatchery', sprite: 'art/build/building-hatchery.png', cost: 0, unique: true,
-    w: 240, r: 82, rate: 0.6,
-    desc: 'Where eggs finish hatching.',
+    w: 250, r: 84,
+    desc: 'Buy eggs here and choose which habitat each hatchling moves into.',
   },
   'habitat-fire': {
     name: 'Fire Habitat', sprite: 'art/build/habitat-fire.png', cost: 180,
-    element: 'fire', w: 240, r: 84, rate: 0.55, cap: 2,
-    desc: 'Holds two fire dragons. Pays embers over time.',
+    element: 'fire', w: 250, r: 86, cap: 2,
+    desc: 'Home for two fire dragons.',
   },
   'habitat-water': {
     name: 'Water Habitat', sprite: 'art/build/habitat-water.png', cost: 180,
-    element: 'water', w: 240, r: 84, rate: 0.55, cap: 2,
-    desc: 'Holds two water dragons. Pays embers over time.',
+    element: 'water', w: 250, r: 86, cap: 2,
+    desc: 'Home for two water dragons.',
   },
   'habitat-nature': {
     name: 'Nature Habitat', sprite: 'art/build/habitat-nature.png', cost: 180,
-    element: 'nature', w: 240, r: 84, rate: 0.55, cap: 2,
-    desc: 'Holds two nature dragons. Pays embers over time.',
+    element: 'nature', w: 250, r: 86, cap: 2,
+    desc: 'Home for two nature dragons.',
   },
   'habitat-air': {
     name: 'Air Habitat', sprite: 'art/build/habitat-air.png', cost: 220,
-    element: 'air', w: 240, r: 84, rate: 0.6, cap: 2,
-    desc: 'Holds two air dragons. Pays embers over time.',
+    element: 'air', w: 250, r: 86, cap: 2,
+    desc: 'Home for two air dragons.',
   },
   'habitat-light': {
     name: 'Light Habitat', sprite: 'art/build/habitat-light.png', cost: 260,
-    element: 'light', w: 240, r: 84, rate: 0.75, cap: 2,
-    desc: 'Holds two light dragons. Pays embers over time.',
+    element: 'light', w: 250, r: 86, cap: 2,
+    desc: 'Home for two light dragons.',
   },
   'habitat-dark': {
     name: 'Dark Habitat', sprite: 'art/build/habitat-dark.png', cost: 260,
-    element: 'dark', w: 240, r: 84, rate: 0.75, cap: 2,
-    desc: 'Holds two dark dragons. Pays embers over time.',
+    element: 'dark', w: 250, r: 86, cap: 2,
+    desc: 'Home for two dark dragons.',
+  },
+  farm: {
+    name: 'Food Farm', sprite: 'art/build/building-food-farm.png', cost: 300,
+    w: 250, r: 86, farm: true,
+    desc: 'Grow food here, then feed your dragons to level them up.',
   },
   tree: {
     name: 'Palm', sprite: 'art/build/tree.png', cost: 45,
-    w: 150, r: 46, rate: 0, decor: true,
+    w: 155, r: 46, decor: true,
     desc: 'Decoration. Looks good, does nothing.',
   },
 };
 
-
+// ---------------------------------------------------------------- crops
+// Gold in, food out. Longer crops are cheaper per food.
+export const CROPS = {
+  sunberry: {
+    name: 'Sunberries', cost: 30, seconds: 25, food: 8,
+    color: '#f2b632', desc: 'Quick. Eight food.',
+  },
+  honeydew: {
+    name: 'Honeydew', cost: 80, seconds: 70, food: 26,
+    color: '#4caf3f', desc: 'Twenty-six food.',
+  },
+  emberfruit: {
+    name: 'Emberfruit', cost: 200, seconds: 200, food: 80,
+    color: '#f0562f', desc: 'Eighty food. Worth the wait.',
+  },
+};
 
 export const CONFIG = {
   goldPerSecondPerRate: 0.5,
-  goldCapPerDragon: 55,
+  goldCapPerDragon: 60,
   breedSeconds: 25,
   eggSeconds: 20,
   eggCost: 110,
@@ -161,4 +184,12 @@ export const CONFIG = {
   pityBreeds: 4,
   startGold: 700,
   refundPct: 0.5,
+  // feeding
+  feedFood: 5,
+  feedXp: 12,
+  xpBase: 20,
+  xpStep: 10,
+  maxLevel: 20,
+  levelRateStep: 0.12,
+  levelCapStep: 0.08,
 };

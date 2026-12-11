@@ -34,7 +34,7 @@ for src in sorted(glob.glob(os.path.join(ROOT, "art", "buildings", "*.png"))):
     print(f"{name:24s} {size}  {b // 1024}KB")
 
 terrain = Image.open(os.path.join(ROOT, "art", "terrain.png")).convert("RGB")
-terrain = terrain.resize((1200, int(1200 * terrain.size[1] / terrain.size[0])), Image.LANCZOS)
+terrain = terrain.resize((1600, int(1600 * terrain.size[1] / terrain.size[0])), Image.LANCZOS)
 dst = os.path.join(OUT, "terrain.jpg")
 terrain.save(dst, quality=86, optimize=True, progressive=True)
 print(f"{'terrain.jpg':24s} {terrain.size}  {os.path.getsize(dst) // 1024}KB")
